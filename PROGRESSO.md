@@ -33,7 +33,14 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 ### A confirmar
 
 - [ ] Quem pode convidar usuários? Hoje: só o admin da rede.
-- [ ] Direção, secretaria e professor atuam na rede toda ou só em escolas específicas? Precisa estar definido antes da Fase 1.
+- [x] Direção, coordenação e secretaria atuam só nas suas escolas (confirmado em 26/12/2026).
+
+### Regra confirmada: escopo por escola (aplicar na Fase 1)
+
+- Direção, coordenação e secretaria só leem e gravam dados das escolas às quais estão vinculadas. Uma pessoa pode ter mais de uma escola.
+- O admin da rede continua vendo todas. Professor e família continuam limitados pelo que é deles (seção 5 do plano).
+- O vínculo e o convite desses perfis passam a indicar as escolas. Sem escola vinculada, não há acesso.
+- O RLS separa redes, não escolas: o filtro por escola fica no `service.ts`, com teste provando que uma escola não acessa a outra.
 
 ## Fase 1: cadastros
 
