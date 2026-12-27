@@ -15,7 +15,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "tenant:create": "tsx --conditions=react-server scripts/create-tenant.ts"
+    "tenant:create": "tsx --conditions=react-server scripts/create-tenant.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1197.0",

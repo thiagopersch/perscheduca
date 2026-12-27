@@ -43,3 +43,8 @@ next-env.d.ts
 
 # gerados
 /src/generated
+
+# backups e resultados de teste
+/backups
+/test-results
+/playwright-report

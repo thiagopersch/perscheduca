@@ -134,12 +134,18 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 - **Avaliação por conceito:** o plano cita como opção, mas não define a escala. Preciso da tabela de conceitos.
 - Abrir a chamada com o aparelho totalmente desconectado não foi testado no navegador; o envio com a rede bloqueada foi.
 
-## Fase 4: documentos (fim do MVP)
+## Fase 4: documentos (concluída, aguardando revisão)
 
-- [ ] Boletim, histórico e declarações em PDF
-- [ ] Geração em lote na fila
-- [ ] Teste ponta a ponta
-- [ ] Backup automático com restauração testada
+- [x] Boletim, histórico e declaração de matrícula em PDF
+- [x] Geração em lote na fila (pg-boss), com arquivo no armazenamento S3 e URL assinada
+- [x] Teste ponta a ponta (`npm run test:e2e`): matricular, chamada, nota, fechar e boletim
+- [x] Backup diário (serviço `backup` do Docker Compose) e restauração testada (`sh scripts/test-restore.sh`)
+
+### Ressalvas
+
+- Os modelos de boletim, histórico e declaração são iniciais: a escola precisa conferir o texto e os campos exigidos antes de usar como documento oficial.
+- O backup fica na própria máquina, em `./backups`. Em produção, copie para outro lugar. Os PDFs em lote não entram no backup porque podem ser gerados de novo.
+- O teste ponta a ponta usa o Chrome instalado e cria uma rede fictícia a cada execução no banco local.
 
 ## Fase 5: operação pedagógica
 

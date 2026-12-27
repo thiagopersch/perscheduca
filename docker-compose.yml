@@ -31,6 +31,26 @@ services:
     volumes:
       - storage-data:/data
 
+  # Backup diário do banco em ./backups, mantendo os últimos 14 dias.
+  backup:
+    image: postgres:18-alpine
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          pg_dump -h postgres -U postgres -Fc persch > /backups/persch-$(date +%Y%m%d).dump
+          find /backups -name 'persch-*.dump' -mtime +14 -delete
+          sleep 86400
+        done
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   mail:
     image: axllent/mailpit:v1.35.1
     ports:
