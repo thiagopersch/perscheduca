@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { requestBatch } from "@/app/actions/gradebook";
 import { assignTeacher, unassignTeacher, updateClassGroup } from "@/app/actions/registrations";
+import { ActionButton } from "@/components/action-button";
 import { ConfirmButton } from "@/components/confirm-button";
 import { EnrollPanel } from "@/components/enroll-panel";
 import { ItemList } from "@/components/item-list";
@@ -9,10 +11,17 @@ import { Button } from "@/components/ui/button";
 import { requireActor } from "@/lib/session";
 import { SHIFTS } from "@/modules/academic/schemas";
 import { getClassGroup } from "@/modules/academic/service";
+import { listBatches } from "@/modules/documents/service";
 import { listCandidates } from "@/modules/enrollment/service";
 import { can } from "@/modules/identity/permissions";
 
 export const metadata: Metadata = { title: "Turma" };
+
+const stamp = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Sao_Paulo",
+  dateStyle: "short",
+  timeStyle: "short",
+});
 
 export default async function Page({ params, searchParams }: PageProps<"/turmas/[classId]">) {
   const actor = await requireActor(["NETWORK_ADMIN", "SCHOOL_MANAGEMENT", "SECRETARY"]);
@@ -22,6 +31,7 @@ export default async function Page({ params, searchParams }: PageProps<"/turmas/
   const group = await getClassGroup(actor, classId);
   const { students, previousClasses } = await listCandidates(actor, classId, { previousClassId });
   const canConfigure = can(actor.role, "school.configure");
+  const batches = await listBatches(actor, classId);
 
   return (
     <>
@@ -64,6 +74,26 @@ export default async function Page({ params, searchParams }: PageProps<"/turmas/
             </span>
           ))}
         </nav>
+      )}
+
+      <ActionButton action={requestBatch.bind(null, group.id)} label="Gerar boletins da turma" />
+      {batches.length > 0 && (
+        <ul className="grid gap-1 text-sm">
+          {batches.map((batch) => (
+            <li key={batch.id}>
+              {stamp.format(batch.createdAt)} ·{" "}
+              {batch.status === "DONE" ? (
+                <a className="underline" href={`/api/documents/batch/${batch.id}`}>
+                  Baixar boletins
+                </a>
+              ) : batch.status === "PENDING" ? (
+                "Gerando..."
+              ) : (
+                "Falhou. Gere de novo."
+              )}
+            </li>
+          ))}
+        </ul>
       )}
 
       <h2 className="font-semibold">Alunos</h2>

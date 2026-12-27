@@ -52,6 +52,16 @@ export function EnrollmentHistory({
                     </li>
                   ))}
                 </ol>
+                <p className="flex flex-wrap gap-4 pt-2">
+                  <a className="underline" href={`/api/documents/report-card/${enrollment.id}`}>
+                    Boletim (PDF)
+                  </a>
+                  {enrollment.status === "ACTIVE" && (
+                    <a className="underline" href={`/api/documents/declaration/${enrollment.id}`}>
+                      Declaração de matrícula (PDF)
+                    </a>
+                  )}
+                </p>
               </CardContent>
             </Card>
             {enrollment.status === "ACTIVE" && manageable && (

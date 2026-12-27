@@ -16,6 +16,7 @@ import {
   saveFinalExam,
   saveScore,
 } from "./service";
+import { issueDocument, processBatch } from "../documents/service";
 
 let adminA: Actor;
 let manager: Actor;
@@ -220,5 +221,36 @@ describe("notas e fechamento", () => {
       (await getRoll(teacher, { classGroupId: classId, subjectId, date })).students.length;
     expect(await count("2027-02-26")).toBe(2);
     expect(await count("2027-03-01")).toBe(1);
+  });
+});
+
+describe("documentos", () => {
+  const isPdf = (content: Buffer) => content.subarray(0, 5).toString() === "%PDF-";
+
+  it("emite boletim, declaração e histórico em PDF, só para quem pode", async () => {
+    const studentId = (await admin.enrollment.findUniqueOrThrow({ where: { id: enrollments[0] } }))
+      .studentId;
+    for (const [kind, id] of [
+      ["report-card", enrollments[0]],
+      ["declaration", enrollments[0]],
+      ["transcript", studentId],
+    ]) {
+      expect(isPdf((await issueDocument(adminA, kind, id)).content)).toBe(true);
+    }
+    await expect(issueDocument(teacher, "report-card", enrollments[0])).rejects.toThrow("perfil");
+    await expect(issueDocument(adminA, "declaration", enrollments[1])).rejects.toThrow("ativa");
+  });
+
+  it("gera o lote da turma no armazenamento", async () => {
+    const batch = await admin.documentBatch.create({
+      data: {
+        tenantId: adminA.tenantId,
+        classGroupId: classId,
+        requestedById: adminA.userId,
+      },
+    });
+    await processBatch(adminA.tenantId, batch.id);
+    const done = await admin.documentBatch.findUniqueOrThrow({ where: { id: batch.id } });
+    expect(done.status).toBe("DONE");
   });
 });

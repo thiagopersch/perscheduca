@@ -37,6 +37,13 @@ export default async function Page({ params }: PageProps<"/alunos/[studentId]">)
     <>
       <h1 className="text-xl font-semibold">{student.name}</h1>
       <h2 className="font-semibold">Matrículas</h2>
+      {record.enrollments.length > 0 && (
+        <p>
+          <a className="underline" href={`/api/documents/transcript/${studentId}`}>
+            Histórico escolar (PDF)
+          </a>
+        </p>
+      )}
       {history}
       <h2 className="font-semibold">Responsáveis</h2>
       <ItemList

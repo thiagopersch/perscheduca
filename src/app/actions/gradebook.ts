@@ -3,6 +3,7 @@
 import { runAction } from "@/lib/run-action";
 import * as academic from "@/modules/academic/service";
 import * as assessment from "@/modules/assessment/service";
+import * as documents from "@/modules/documents/service";
 import * as school from "@/modules/school/service";
 
 export async function createAssessment(
@@ -58,5 +59,11 @@ export async function saveAssessmentRules(yearId: string, input: unknown) {
 export async function setAttendanceMode(gradeLevelId: string, input: unknown) {
   return runAction("Forma de chamada salva.", (actor) =>
     academic.setAttendanceMode(actor, gradeLevelId, input),
+  );
+}
+
+export async function requestBatch(classGroupId: string) {
+  return runAction("Boletins em geração. Atualize a página em instantes.", (actor) =>
+    documents.requestBatch(actor, classGroupId),
   );
 }

@@ -479,6 +479,7 @@ model ClassGroup {
   lessons      Lesson[]
   assessments  Assessment[]
   closings     PeriodClosing[]
+  batches      DocumentBatch[]
 
   @@unique([tenantId, id])
   @@unique([academicYearId, name])
@@ -714,4 +715,27 @@ model PeriodReopening {
 
   @@index([classGroupId, termId])
   @@map("period_reopenings")
+}
+
+enum BatchStatus {
+  PENDING
+  DONE
+  FAILED
+
+  @@map("batch_status")
+}
+
+/// Boletins de uma turma gerados em segundo plano.
+model DocumentBatch {
+  id            String      @id @default(uuid()) @db.Uuid
+  tenantId      String      @map("tenant_id") @db.Uuid
+  classGroupId  String      @map("class_group_id") @db.Uuid
+  status        BatchStatus @default(PENDING)
+  requestedById String      @map("requested_by_id")
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  classGroup ClassGroup @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([classGroupId])
+  @@map("document_batches")
 }
