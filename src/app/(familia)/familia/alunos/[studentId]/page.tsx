@@ -6,6 +6,7 @@ import { DomainError } from "@/lib/errors";
 import { requireActor } from "@/lib/session";
 import { STATUS_LABELS } from "@/modules/assessment/calc";
 import { getFamilyStudent } from "@/modules/family/service";
+import { listFamilyInvoices } from "@/modules/finance/service";
 
 export const metadata: Metadata = { title: "Aluno" };
 
@@ -18,6 +19,8 @@ export default async function Page({ params }: PageProps<"/familia/alunos/[stude
     if (error instanceof DomainError) notFound();
     throw error;
   });
+
+  const invoices = await listFamilyInvoices(actor, studentId);
 
   return (
     <>
@@ -62,6 +65,29 @@ export default async function Page({ params }: PageProps<"/familia/alunos/[stude
           </Card>
         );
       })}
+      {invoices.length > 0 && (
+        <>
+          <h2 className="font-semibold">Mensalidades</h2>
+          <p className="text-sm text-muted-foreground">
+            Pagamento simulado: os códigos abaixo não podem ser pagos.
+          </p>
+          <ul className="grid gap-2 text-sm">
+            {invoices.map((invoice) => (
+              <li key={invoice.id}>
+                <strong>{date.format(invoice.dueDate)}</strong> · R
+                {invoice.amount.replace(".", ",")} · {invoice.paid ? "paga" : "em aberto"}
+                {invoice.charge && (
+                  <span className="block break-all text-muted-foreground">
+                    Pix: {invoice.charge.pixCode}
+                    <br />
+                    Boleto: {invoice.charge.boletoLine}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {student.occurrences.length > 0 && (
         <>
           <h2 className="font-semibold">Recados da escola</h2>

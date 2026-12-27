@@ -24,6 +24,14 @@ import {
 } from "./service";
 import { addOccurrence, getDashboard, listOccurrences, saveSlot } from "../pedagogy/service";
 import { issueDocument, processBatch } from "../documents/service";
+import { sign } from "../finance/provider";
+import {
+  createContract,
+  createFeePlan,
+  getReconciliation,
+  handlePaymentWebhook,
+  listOverdue,
+} from "../finance/service";
 
 let adminA: Actor;
 let manager: Actor;
@@ -333,5 +341,58 @@ describe("portal da família", () => {
     const stranger = await createActor(adminA.tenantId, "FAMILY");
     expect(await listMyAnnouncements(stranger)).toEqual([]);
     await expect(confirmRead(stranger, announcement.id)).rejects.toThrow("não encontrado");
+  });
+});
+
+describe("financeiro", () => {
+  const secret = "segredo-de-teste-com-32-caracteres!!";
+
+  it("gera mensalidades, dá baixa uma vez só e concilia o mês", async () => {
+    const { studentId } = await admin.enrollment.findUniqueOrThrow({
+      where: { id: enrollments[0] },
+    });
+    const student = await admin.student.findUniqueOrThrow({ where: { id: studentId } });
+    const plan = await createFeePlan(adminA, {
+      schoolId: student.schoolId,
+      name: "Integral",
+      amount: "1.000,00",
+      installments: "3",
+      dueDay: "10",
+      finePercent: "2",
+      interestPercent: "1",
+    });
+    const contract = {
+      planId: plan.id,
+      year: "2027",
+      firstMonth: "2",
+      discountPercent: "10",
+      discountReason: "Irmãos",
+    };
+    await createContract(adminA, studentId, contract);
+    await expect(createContract(adminA, studentId, contract)).rejects.toThrow("contrato ativo");
+    await expect(createContract(teacher, studentId, contract)).rejects.toThrow("perfil");
+
+    const invoices = await admin.invoice.findMany({
+      where: { contract: { studentId } },
+      orderBy: { number: "asc" },
+    });
+    expect(invoices.map((item) => item.amount.toFixed(2))).toEqual(["900.00", "900.00", "900.00"]);
+
+    const body = JSON.stringify({
+      eventId: "evt-1",
+      tenantId: adminA.tenantId,
+      chargeId: invoices[0]!.chargeId,
+      amount: "900.00",
+      paidAt: "2027-02-10T15:00:00.000Z",
+    });
+    await expect(handlePaymentWebhook(body, sign(body, "outro"))).rejects.toThrow("Assinatura");
+    expect(await handlePaymentWebhook(body, sign(body, secret))).toBe("paid");
+    expect(await handlePaymentWebhook(body, sign(body, secret))).toBe("duplicate");
+
+    const report = await getReconciliation(adminA, "2027-02");
+    expect([report.billed, report.received]).toEqual(["900.00", "900.00"]);
+    const overdue = await listOverdue(adminA, "2027-03-25");
+    /* 900 + 18 de multa + 900 × 1% × 15/30 = 922,50. */
+    expect(overdue.map((item) => item.total)).toEqual(["922.50"]);
   });
 });

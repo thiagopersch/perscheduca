@@ -176,12 +176,22 @@ Decisão: o diário fica atrasado 3 dias letivos depois da aula prevista na grad
 
 - O envio de push em um aparelho real.
 
-## Fase 7: financeiro (privada)
+## Fase 7: financeiro (concluída com provedor simulado)
 
-- [ ] Planos, contratos, bolsas e descontos
-- [ ] Mensalidades, Pix e boleto
-- [ ] Webhook assinado e idempotente
-- [ ] Inadimplência e relatórios
+- [x] Planos, contratos, bolsas e descontos
+- [x] Mensalidades com Pix e boleto pelo provedor **simulado** (os códigos não podem ser pagos)
+- [x] Webhook assinado (HMAC) e idempotente, com baixa automática
+- [x] Inadimplência e conciliação do mês, com exportação CSV
+- [ ] Provedor real: falta escolher e abrir a conta. Ele entra em `src/modules/finance/provider.ts`
+- [ ] Conferir a conciliação de um mês com um extrato de verdade
+
+### Decisões
+
+- Multa de 2% e juros de 1% ao mês, por dia de atraso, configuráveis por plano.
+- Vencimento em sábado ou domingo pode ser pago na segunda sem encargos. **Feriados não são considerados.**
+- Pagamento a menor ou de mensalidade cancelada fica registrado sem dar baixa e aparece na conciliação.
+- Cancelar o contrato cancela o que ainda vai vencer. O atrasado continua devido.
+- Financeiro é visto pela administração da rede e pela direção. A secretaria não acessa. Na família, só o responsável vê valores.
 
 ## Fase 8: rede pública
 

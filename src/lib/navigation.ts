@@ -16,6 +16,9 @@ export function navFor(role: Role) {
   if (can(role, "announcement.write")) {
     nav.push({ href: "/gestao/comunicados", label: "Comunicados" });
   }
+  if (can(role, "finance.manage")) {
+    nav.push({ href: "/gestao/financeiro", label: "Financeiro" });
+  }
   if (can(role, "invitations.manage")) nav.push({ href: "/gestao/convites", label: "Convites" });
   return nav;
 }

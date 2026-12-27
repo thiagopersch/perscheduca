@@ -5,6 +5,7 @@ import { EnrollmentHistory } from "@/components/enrollment-history";
 import { Occurrences } from "@/components/occurrences";
 import { ItemList } from "@/components/item-list";
 import { RecordForm } from "@/components/record-form";
+import { StudentFinance } from "@/components/student-finance";
 import { requireActor } from "@/lib/session";
 import { RELATIONSHIPS } from "@/modules/enrollment/schemas";
 import { getStudentRecord } from "@/modules/enrollment/service";
@@ -58,6 +59,7 @@ export default async function Page({ params }: PageProps<"/alunos/[studentId]">)
           <Occurrences studentId={student.id} items={occurrences.items} />
         </>
       )}
+      {can(actor.role, "finance.manage") && <StudentFinance actor={actor} studentId={student.id} />}
       <h2 className="font-semibold">Responsáveis</h2>
       <ItemList
         items={student.guardians.map(({ guardian, relationship }) => ({

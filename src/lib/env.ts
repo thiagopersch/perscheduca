@@ -7,6 +7,8 @@ const schema = z.object({
   SMTP_URL: z.url(),
   MAIL_FROM: z.string().min(1),
   /* Sem as chaves VAPID, o aviso por push fica desligado. */
+  /* Sem o segredo, o webhook de pagamento recusa tudo. */
+  PAYMENT_WEBHOOK_SECRET: z.string().min(32).optional(),
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   VAPID_SUBJECT: z.string().optional(),
