@@ -94,6 +94,26 @@ async function main() {
   await db.studentGuardian.create({
     data: { tenantId, studentId: student.id, guardianId: guardian.id, relationship: "MOTHER" },
   });
+  /* O teste sem conexão começa com a matrícula feita. */
+  if (process.env.E2E_ENROLL) {
+    await db.enrollment.create({
+      data: {
+        tenantId,
+        studentId: student.id,
+        classGroupId: group.id,
+        year: 2027,
+        startedOn: day("2027-02-01"),
+        history: {
+          create: {
+            event: "ENROLLED",
+            className: group.name,
+            effectiveOn: day("2027-02-01"),
+            actorUserId: "e2e",
+          },
+        },
+      },
+    });
+  }
   await db.$disconnect();
   process.stdout.write(group.id);
 }

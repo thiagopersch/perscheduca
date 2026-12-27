@@ -17,11 +17,11 @@ export async function getVacancies(actor: Actor, year: unknown) {
   const selected = yearSchema.parse(year);
   return withTenant(actor.tenantId, async (tx) => {
     const schools = await tx.school.findMany({
-      where: { id: schoolScope(actor) },
+      where: { id: schoolScope(actor), archivedAt: null },
       orderBy: { name: "asc" },
     });
     const groups = await tx.classGroup.findMany({
-      where: { academicYear: { schoolId: schoolScope(actor), year: selected } },
+      where: { academicYear: { schoolId: schoolScope(actor), year: selected }, archivedAt: null },
       include: {
         academicYear: true,
         gradeLevel: true,

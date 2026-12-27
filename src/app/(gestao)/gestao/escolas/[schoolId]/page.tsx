@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { createAcademicYear, updateSchool } from "@/app/actions/registrations";
+import { removeSchool } from "@/app/actions/records";
 import { ItemList } from "@/components/item-list";
+import { RemoveButton } from "@/components/removal";
 import { RecordForm } from "@/components/record-form";
 import { requireActor } from "@/lib/session";
+import { can } from "@/modules/identity/permissions";
 import { getSchool } from "@/modules/school/service";
 
 export const metadata: Metadata = { title: "Escola" };
@@ -55,6 +58,9 @@ export default async function Page({ params }: PageProps<"/gestao/escolas/[schoo
           { name: "inepCode", label: "Código INEP (opcional)" },
         ]}
       />
+      {can(actor.role, "school.create") && !school.archivedAt && (
+        <RemoveButton action={removeSchool.bind(null, school.id)} name={school.name} />
+      )}
     </>
   );
 }

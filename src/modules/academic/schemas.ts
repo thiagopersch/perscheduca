@@ -25,6 +25,8 @@ export const curriculumSchema = z.object({
     .max(2000, "Carga horária alta demais."),
 });
 
+export const gradeLevelUpdateSchema = gradeLevelSchema.omit({ courseId: true });
+
 export const teacherSchema = z.object({
   name,
   email: optionalEmail,
@@ -49,15 +51,27 @@ const capacity = z.coerce
 
 const shift = z.enum(Object.keys(SHIFTS) as [Shift, ...Shift[]], "Escolha o turno.");
 
+const roomId = z
+  .union([z.literal(""), z.uuid("Escolha a sala.")])
+  .optional()
+  .transform((value) => value || null);
+
+export const roomSchema = z.object({
+  schoolId: z.uuid("Escolha a escola."),
+  name,
+  capacity,
+});
+
 export const classGroupSchema = z.object({
   academicYearId: z.uuid("Escolha a escola e o ano."),
   gradeLevelId: z.uuid("Escolha a série."),
   name,
   shift,
   capacity,
+  roomId,
 });
 
-export const classGroupUpdateSchema = z.object({ name, shift, capacity });
+export const classGroupUpdateSchema = z.object({ name, shift, capacity, roomId });
 
 export const assignmentSchema = z.object({
   subjectId: z.uuid("Escolha a disciplina."),

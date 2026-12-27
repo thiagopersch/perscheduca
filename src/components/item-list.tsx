@@ -9,6 +9,8 @@ export type Item = {
   detail?: ReactNode;
   href?: string;
   action?: ReactNode;
+  /* Conteúdo abaixo da linha, como um formulário de edição. */
+  extra?: ReactNode;
 };
 
 export function ItemList({ items, empty }: { items: Item[]; empty: [string, string] }) {
@@ -30,6 +32,7 @@ export function ItemList({ items, empty }: { items: Item[]; empty: [string, stri
                 {item.detail && <p className="text-sm text-muted-foreground">{item.detail}</p>}
               </div>
               {item.action}
+              {item.extra && <div className="w-full">{item.extra}</div>}
             </CardContent>
           </Card>
         </li>

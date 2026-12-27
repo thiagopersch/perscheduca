@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import type { Role } from "@/generated/prisma/enums";
-import { recordAudit } from "@/lib/audit";
+import { recordAction, recordAudit } from "@/lib/audit";
 import { authorize, SCHOOL_SCOPED_ROLES, type Actor } from "@/lib/authorization";
 import { sendInvitationEmail } from "@/lib/email";
 import { env } from "@/lib/env";
@@ -11,7 +11,13 @@ import { describeError, logger } from "@/lib/logger";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
 import { ROLE_LABELS } from "./permissions";
 import * as repository from "./repository";
-import { invitationIdSchema, inviteSchema, membershipIdSchema, newAccountSchema } from "./schemas";
+import {
+  invitationIdSchema,
+  inviteSchema,
+  membershipIdSchema,
+  membershipSchoolSchema,
+  newAccountSchema,
+} from "./schemas";
 
 const INVITATION_DAYS = 7;
 
@@ -307,4 +313,72 @@ export async function getUserEmail(userId: string): Promise<string | null> {
 /* Para avisar quem tem acesso entre os e-mails do cadastro. */
 export async function findUserIdsByEmails(emails: string[]): Promise<string[]> {
   return repository.findUserIds(emails);
+}
+
+/* Pessoas com acesso à rede. O vínculo não tem RLS: o filtro por rede é explícito. */
+export async function listPeople(actor: Actor) {
+  authorize(actor, "invitations.manage");
+  const memberships = await withTenant(actor.tenantId, (tx) =>
+    tx.membership.findMany({
+      where: { tenantId: actor.tenantId },
+      include: {
+        user: { select: { name: true, email: true } },
+        schools: { include: { school: { select: { id: true, name: true } } } },
+      },
+      orderBy: [{ user: { name: "asc" } }, { role: "asc" }],
+    }),
+  );
+  return memberships.map((item) => ({
+    membershipId: item.id,
+    name: item.user.name,
+    email: item.user.email,
+    role: item.role,
+    own: item.userId === actor.userId,
+    schools: item.schools.map((link) => link.school),
+  }));
+}
+
+/* Tira o acesso. A conta e o que a pessoa registrou continuam. */
+export async function removeMembership(actor: Actor, input: unknown) {
+  authorize(actor, "invitations.manage");
+  const { membershipId } = membershipIdSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    /* Trava os administradores: dois não podem se remover ao mesmo tempo. */
+    await tx.$queryRaw`
+      select id from memberships
+      where tenant_id = ${actor.tenantId}::uuid and role = 'NETWORK_ADMIN'
+      for update
+    `;
+    const membership = await tx.membership.findFirst({
+      where: { id: membershipId, tenantId: actor.tenantId },
+      include: { user: true },
+    });
+    if (!membership) throw new DomainError("not_found", "Vínculo não encontrado.");
+    if (membership.userId === actor.userId) {
+      throw new DomainError("own_access", "Você não pode retirar o próprio acesso.");
+    }
+    const { userId, role } = membership;
+    await tx.membership.delete({ where: { id: membershipId } });
+    await tx.invitation.updateMany({
+      where: { email: membership.user.email, role, acceptedAt: null, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    /* Sem nenhum vínculo na rede, os aparelhos deixam de receber avisos. */
+    if (!(await tx.membership.count({ where: { userId, tenantId: actor.tenantId } }))) {
+      await tx.pushSubscription.deleteMany({ where: { userId } });
+    }
+    await recordAction(tx, actor, "membership.removed", "Membership", membershipId, { role });
+  });
+}
+
+export async function removeMembershipSchool(actor: Actor, input: unknown) {
+  authorize(actor, "invitations.manage");
+  const { membershipId, schoolId } = membershipSchoolSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    const { count } = await tx.membershipSchool.deleteMany({ where: { membershipId, schoolId } });
+    if (!count) throw new DomainError("not_found", "Vínculo não encontrado.");
+    await recordAction(tx, actor, "membership.school_removed", "Membership", membershipId, {
+      schoolId,
+    });
+  });
 }

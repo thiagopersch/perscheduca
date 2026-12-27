@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClassGroup } from "@/app/actions/registrations";
+import { restoreClassGroup } from "@/app/actions/records";
 import { ItemList } from "@/components/item-list";
+import { InactiveList } from "@/components/removal";
 import { RecordForm } from "@/components/record-form";
 import { requireActor } from "@/lib/session";
 import { SHIFTS } from "@/modules/academic/schemas";
-import { getCatalog, listClassGroups } from "@/modules/academic/service";
+import { getCatalog, listArchivedClassGroups, listClassGroups } from "@/modules/academic/service";
 import { can } from "@/modules/identity/permissions";
+import { listRooms } from "@/modules/academic/records";
 import { listAcademicYears } from "@/modules/school/service";
 
 export const metadata: Metadata = { title: "Turmas" };
@@ -17,6 +20,8 @@ export default async function Page() {
   const canCreate = can(actor.role, "school.configure");
   const years = canCreate ? await listAcademicYears(actor) : [];
   const courses = canCreate ? (await getCatalog(actor)).courses : [];
+  const rooms = canCreate ? (await listRooms(actor)).filter((room) => !room.archivedAt) : [];
+  const inactive = canCreate ? await listArchivedClassGroups(actor) : [];
 
   return (
     <>
@@ -25,6 +30,11 @@ export default async function Page() {
         <Link className="inline-flex min-h-11 items-center underline" href="/turmas/rematriculas">
           Pedidos de rematrícula
         </Link>
+        {canCreate && (
+          <Link className="inline-flex min-h-11 items-center underline" href="/turmas/salas">
+            Salas
+          </Link>
+        )}
         <Link className="inline-flex min-h-11 items-center underline" href="/turmas/vagas">
           Vagas e transferências
         </Link>
@@ -81,9 +91,25 @@ export default async function Page() {
               options: Object.entries(SHIFTS).map(([value, label]) => ({ value, label })),
             },
             { name: "capacity", label: "Capacidade", type: "number" },
+            {
+              name: "roomId",
+              label: "Sala (opcional, da mesma escola)",
+              type: "select",
+              options: rooms.map((room) => ({
+                value: room.id,
+                label: `${room.school.name} · ${room.name} (${room.capacity} lugares)`,
+              })),
+            },
           ]}
         />
       )}
+      <InactiveList
+        items={inactive.map((group) => ({
+          id: group.id,
+          title: `${group.name} · ${group.academicYear.year} · ${group.academicYear.school.name}`,
+          restore: restoreClassGroup.bind(null, group.id),
+        }))}
+      />
     </>
   );
 }

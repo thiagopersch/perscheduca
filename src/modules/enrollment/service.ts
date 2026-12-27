@@ -4,6 +4,7 @@ import { recordAction } from "@/lib/audit";
 import { authorize, authorizeSchool, schoolScope, type Actor } from "@/lib/authorization";
 import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
+import { requireActiveSchool } from "@/modules/school/service";
 import { lockClassGroup, requireClassGroup } from "@/modules/academic/service";
 import { readRows, studentKeys, validateRows, type LineError, type ParsedRow } from "./import";
 import {
@@ -21,13 +22,14 @@ const notFound = () => new DomainError("not_found", "Aluno não encontrado.");
 
 export async function listStudents(
   actor: Actor,
-  filter: { query?: string; schoolId?: string; page?: number } = {},
+  filter: { query?: string; schoolId?: string; page?: number; archived?: boolean } = {},
 ) {
   authorize(actor, "enrollment.manage");
   if (filter.schoolId) authorizeSchool(actor, "enrollment.manage", filter.schoolId);
   const query = filter.query?.trim();
   const digits = query?.replace(/[.\-\s]/g, "") ?? "";
   const where = {
+    archivedAt: filter.archived ? { not: null } : null,
     schoolId: filter.schoolId ?? schoolScope(actor),
     ...(query
       ? {
@@ -85,6 +87,7 @@ export async function createStudent(actor: Actor, input: unknown) {
   const data = studentSchema.parse(input);
   authorizeSchool(actor, "enrollment.manage", data.schoolId);
   return withTenant(actor.tenantId, async (tx) => {
+    await requireActiveSchool(tx, data.schoolId);
     const student = await tx.student.create({ data: { ...data, tenantId: actor.tenantId } });
     await recordAction(tx, actor, "student.created", "Student", student.id);
     return student;
@@ -97,6 +100,10 @@ export async function updateStudent(actor: Actor, studentId: string, input: unkn
   authorizeSchool(actor, "enrollment.manage", data.schoolId);
   await withTenant(actor.tenantId, async (tx) => {
     const student = await requireStudent(tx, actor, studentId);
+    if (student.anonymizedAt) {
+      throw new DomainError("anonymized", "Um cadastro anonimizado não pode ser alterado.");
+    }
+    if (student.schoolId !== data.schoolId) await requireActiveSchool(tx, data.schoolId);
     if (
       student.schoolId !== data.schoolId &&
       (await tx.enrollment.count({ where: { studentId, status: "ACTIVE" } }))
@@ -136,6 +143,53 @@ export async function removeGuardian(actor: Actor, studentId: string, guardianId
     await tx.studentGuardian.deleteMany({ where: { studentId, guardianId } });
     await recordAction(tx, actor, "guardian.unlinked", "Student", studentId, { guardianId });
   });
+}
+
+/* Sem histórico, exclui o aluno e os responsáveis que só eram dele; com histórico, inativa. */
+export async function removeStudent(actor: Actor, studentId: string) {
+  authorize(actor, "school.configure");
+  return withTenant(actor.tenantId, async (tx) => {
+    const student = await requireStudent(tx, actor, studentId);
+    await tx.$queryRaw`select id from students where id = ${studentId}::uuid for update`;
+    const where = { studentId };
+    if (await tx.enrollment.count({ where: { studentId, status: "ACTIVE" } })) {
+      throw new DomainError("has_enrollment", "Encerre a matrícula antes de remover o aluno.");
+    }
+    let used = await tx.enrollment.count({ where });
+    used += await tx.occurrence.count({ where });
+    used += await tx.contract.count({ where });
+    used += await tx.reenrollmentRequest.count({ where });
+    used += await tx.consent.count({ where });
+    const outcome = used ? ("archived" as const) : ("deleted" as const);
+    if (used) {
+      await tx.student.update({ where: { id: studentId }, data: { archivedAt: new Date() } });
+    } else {
+      await tx.student.delete({ where: { id: studentId } });
+      await deleteOrphanGuardians(
+        tx,
+        student.guardians.map((link) => link.guardianId),
+      );
+    }
+    await recordAction(tx, actor, `student.${outcome}`, "Student", studentId);
+    return outcome;
+  });
+}
+
+export async function restoreStudent(actor: Actor, studentId: string) {
+  authorize(actor, "school.configure");
+  await withTenant(actor.tenantId, async (tx) => {
+    const student = await requireStudent(tx, actor, studentId);
+    if (student.anonymizedAt) {
+      throw new DomainError("anonymized", "Um cadastro anonimizado não pode ser reativado.");
+    }
+    await tx.student.update({ where: { id: studentId }, data: { archivedAt: null } });
+    await recordAction(tx, actor, "student.restored", "Student", studentId);
+  });
+}
+
+/* Responsável que não tem mais nenhum aluno é apagado. */
+export async function deleteOrphanGuardians(tx: TenantTransaction, guardianIds: string[]) {
+  await tx.guardian.deleteMany({ where: { id: { in: guardianIds }, students: { none: {} } } });
 }
 
 export type ImportFile = { name: string; content: Buffer };
@@ -211,9 +265,7 @@ export async function importStudents(
   return withTenant(
     actor.tenantId,
     async (tx) => {
-      if (!(await tx.school.findUnique({ where: { id: schoolId } }))) {
-        throw new DomainError("not_found", "Escola não encontrada.");
-      }
+      await requireActiveSchool(tx, schoolId);
       const allErrors = [...errors, ...(await checkImport(tx, schoolId, parsed))].sort(
         (a, b) => a.line - b.line,
       );
@@ -304,6 +356,7 @@ export async function listCandidates(
     const students = await tx.student.findMany({
       where: {
         schoolId,
+        archivedAt: null,
         enrollments: { none: { year, status: "ACTIVE" } },
         ...(filter.previousClassId
           ? {
@@ -359,6 +412,7 @@ export async function enrollStudents(actor: Actor, input: unknown) {
     async (tx) => {
       const group = await requireClassGroup(tx, actor, "enrollment.manage", classGroupId);
       const { schoolId, year } = group.academicYear;
+      if (group.archivedAt) throw new DomainError("archived", "A turma está inativa.");
       checkDate(effectiveOn, year);
       await requireVacancies(tx, group, ids.length);
 
@@ -369,6 +423,9 @@ export async function enrollStudents(actor: Actor, input: unknown) {
       if (students.length !== ids.length) throw notFound();
 
       for (const student of students) {
+        if (student.archivedAt) {
+          throw new DomainError("archived", "Há aluno inativo. Reative antes de matricular.");
+        }
         if (student.enrollments.some((item) => item.year === year && item.status === "ACTIVE")) {
           throw new DomainError("duplicate", `Há aluno que já tem matrícula ativa em ${year}.`);
         }
@@ -442,7 +499,11 @@ export async function changeClass(actor: Actor, enrollmentId: string, input: unk
   await withTenant(actor.tenantId, async (tx) => {
     const { group } = await requireActiveEnrollment(tx, actor, enrollmentId, effectiveOn);
     const target = await requireClassGroup(tx, actor, "enrollment.manage", classGroupId);
-    if (target.id === group.id || target.academicYearId !== group.academicYearId) {
+    if (
+      target.id === group.id ||
+      target.archivedAt ||
+      target.academicYearId !== group.academicYearId
+    ) {
       throw new DomainError("invalid_class", "Escolha outra turma da mesma escola e ano.");
     }
     await requireVacancies(tx, target, 1);

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
+import { ImportForm } from "@/components/import-form";
 import { requireActor } from "@/lib/session";
 import { listSchools } from "@/modules/school/service";
-import { ImportForm } from "./import-form";
+import { importAction } from "./actions";
 
 export const metadata: Metadata = { title: "Importar alunos" };
 
@@ -19,7 +20,12 @@ export default async function Page() {
         </a>
         . Nada é gravado antes de você confirmar.
       </p>
-      <ImportForm schools={schools.map(({ id, name }) => ({ id, name }))} />
+      <ImportForm
+        schools={schools.map(({ id, name }) => ({ id, name }))}
+        action={importAction}
+        noun="alunos"
+        listHref="/alunos"
+      />
     </>
   );
 }

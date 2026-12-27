@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { updateTeacher } from "@/app/actions/registrations";
+import { removeTeacher } from "@/app/actions/records";
 import { RecordForm } from "@/components/record-form";
+import { RemoveButton } from "@/components/removal";
 import { requireActor } from "@/lib/session";
 import { getTeacher } from "@/modules/academic/service";
 import { teacherFields } from "../teacher-fields";
@@ -32,6 +34,11 @@ export default async function Page({ params }: PageProps<"/gestao/professores/[t
           subjectIds: teacher.subjects.map((link) => link.subjectId),
         }}
       />
+      {teacher.archivedAt ? (
+        <p className="text-sm text-muted-foreground">Professor inativo.</p>
+      ) : (
+        <RemoveButton action={removeTeacher.bind(null, teacher.id)} name={teacher.name} />
+      )}
     </>
   );
 }

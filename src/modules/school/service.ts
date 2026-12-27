@@ -18,8 +18,48 @@ const notFound = () => new DomainError("not_found", "Registro não encontrado.")
 export async function listSchools(actor: Actor) {
   if (!can(actor.role, "school.configure")) authorize(actor, "enrollment.manage");
   return withTenant(actor.tenantId, (tx) =>
-    tx.school.findMany({ where: { id: schoolScope(actor) }, orderBy: { name: "asc" } }),
+    tx.school.findMany({
+      where: { id: schoolScope(actor), archivedAt: null },
+      orderBy: { name: "asc" },
+    }),
   );
+}
+
+export async function listArchivedSchools(actor: Actor) {
+  authorize(actor, "school.create");
+  return withTenant(actor.tenantId, (tx) =>
+    tx.school.findMany({ where: { archivedAt: { not: null } }, orderBy: { name: "asc" } }),
+  );
+}
+
+/* Sem nenhum registro, exclui; com histórico, só inativa. */
+export async function removeSchool(actor: Actor, schoolId: string) {
+  authorize(actor, "school.create");
+  return withTenant(actor.tenantId, async (tx) => {
+    const where = { schoolId };
+    let used = await tx.academicYear.count({ where });
+    used += await tx.student.count({ where });
+    used += await tx.teacherSchool.count({ where });
+    used += await tx.membershipSchool.count({ where });
+    used += await tx.invitationSchool.count({ where });
+    used += await tx.announcement.count({ where });
+    used += await tx.feePlan.count({ where });
+    used += await tx.room.count({ where });
+    if (used) {
+      await tx.school.update({ where: { id: schoolId }, data: { archivedAt: new Date() } });
+    } else await tx.school.delete({ where: { id: schoolId } });
+    const outcome = used ? ("archived" as const) : ("deleted" as const);
+    await recordAction(tx, actor, `school.${outcome}`, "School", schoolId);
+    return outcome;
+  });
+}
+
+export async function restoreSchool(actor: Actor, schoolId: string) {
+  authorize(actor, "school.create");
+  await withTenant(actor.tenantId, async (tx) => {
+    await tx.school.update({ where: { id: schoolId }, data: { archivedAt: null } });
+    await recordAction(tx, actor, "school.restored", "School", schoolId);
+  });
 }
 
 export async function getSchool(actor: Actor, schoolId: string) {
@@ -30,6 +70,13 @@ export async function getSchool(actor: Actor, schoolId: string) {
       include: { years: { orderBy: { year: "desc" } } },
     }),
   );
+}
+
+/* Escola inativa não recebe cadastro novo. */
+export async function requireActiveSchool(tx: TenantTransaction, schoolId: string) {
+  if (!(await tx.school.count({ where: { id: schoolId, archivedAt: null } }))) {
+    throw new DomainError("archived", "A escola está inativa ou não foi encontrada.");
+  }
 }
 
 export async function createSchool(actor: Actor, input: unknown) {
@@ -55,6 +102,7 @@ export async function createAcademicYear(actor: Actor, schoolId: string, input: 
   authorizeSchool(actor, "school.configure", schoolId);
   const data = academicYearSchema.parse(input);
   return withTenant(actor.tenantId, async (tx) => {
+    await requireActiveSchool(tx, schoolId);
     const year = await tx.academicYear.create({
       data: { ...data, schoolId, tenantId: actor.tenantId },
     });

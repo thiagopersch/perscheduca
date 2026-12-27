@@ -49,3 +49,5 @@ export type RecoverInput = z.input<typeof recoverSchema>;
 export type ResetInput = z.input<typeof resetSchema>;
 export type InviteInput = z.input<typeof inviteSchema>;
 export type NewAccountInput = z.input<typeof newAccountSchema>;
+
+export const membershipSchoolSchema = z.object({ membershipId: z.uuid(), schoolId: z.uuid() });

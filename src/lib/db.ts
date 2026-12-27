@@ -1,4 +1,4 @@
-import { PrismaPg } from "@prisma/adapter-pg";
+import { SerializedPrismaPg } from "@/lib/serialized-adapter";
 import { PrismaClient } from "@/generated/prisma/client";
 
 /*
@@ -11,7 +11,10 @@ function createClient() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) throw new Error("DATABASE_URL não definida");
   /* "minimal": as mensagens de erro não repetem os valores da consulta. */
-  return new PrismaClient({ adapter: new PrismaPg({ connectionString }), errorFormat: "minimal" });
+  return new PrismaClient({
+    adapter: new SerializedPrismaPg({ connectionString }),
+    errorFormat: "minimal",
+  });
 }
 
 export function getDb(): PrismaClient {

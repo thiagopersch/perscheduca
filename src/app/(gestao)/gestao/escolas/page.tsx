@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import { createSchool } from "@/app/actions/registrations";
+import { restoreSchool } from "@/app/actions/records";
 import { ItemList } from "@/components/item-list";
+import { InactiveList } from "@/components/removal";
 import { RecordForm } from "@/components/record-form";
 import { requireActor } from "@/lib/session";
 import { can } from "@/modules/identity/permissions";
-import { listSchools } from "@/modules/school/service";
+import { listArchivedSchools, listSchools } from "@/modules/school/service";
 
 export const metadata: Metadata = { title: "Escolas" };
 
 export default async function Page() {
   const actor = await requireActor(["NETWORK_ADMIN", "SCHOOL_MANAGEMENT"]);
   const schools = await listSchools(actor);
+  const inactive = can(actor.role, "school.create") ? await listArchivedSchools(actor) : [];
 
   return (
     <>
@@ -36,6 +39,13 @@ export default async function Page() {
           ]}
         />
       )}
+      <InactiveList
+        items={inactive.map((school) => ({
+          id: school.id,
+          title: school.name,
+          restore: restoreSchool.bind(null, school.id),
+        }))}
+      />
     </>
   );
 }

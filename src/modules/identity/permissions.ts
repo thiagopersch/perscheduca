@@ -27,6 +27,9 @@ export const PERMISSIONS = {
   "announcement.write": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all" },
   /* Planos, contratos e cobranças. A secretaria não acessa. */
   "finance.manage": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all" },
+  /* LGPD. A anonimização não tem volta: só o admin da rede. */
+  "lgpd.export": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all" },
+  "lgpd.anonymize": { NETWORK_ADMIN: "all" },
   /* Portal do responsável e do aluno. */
   "family.portal": { FAMILY: "own" },
   /* Não está na matriz: mais restrito até a regra ser confirmada. */

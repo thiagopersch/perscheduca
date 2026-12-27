@@ -7,14 +7,23 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { importAction } from "./actions";
+import type { ImportResult } from "@/lib/import-result";
 
-type Result = Awaited<ReturnType<typeof importAction>>;
-
-export function ImportForm({ schools }: { schools: { id: string; name: string }[] }) {
+export function ImportForm({
+  schools,
+  action,
+  noun,
+  listHref,
+}: {
+  schools: { id: string; name: string }[];
+  action: (data: FormData) => Promise<ImportResult>;
+  /* "alunos" ou "professores". */
+  noun: string;
+  listHref: string;
+}) {
   const [schoolId, setSchoolId] = useState(schools.length === 1 ? (schools[0]?.id ?? "") : "");
   const [file, setFile] = useState<File | null>(null);
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(null);
   const [pending, startTransition] = useTransition();
 
   function send(confirm: boolean) {
@@ -23,7 +32,7 @@ export function ImportForm({ schools }: { schools: { id: string; name: string }[
     data.set("file", file);
     data.set("schoolId", schoolId);
     data.set("confirm", String(confirm));
-    startTransition(async () => setResult(await importAction(data)));
+    startTransition(async () => setResult(await action(data)));
   }
 
   const report = result?.ok ? result.report : null;
@@ -81,7 +90,7 @@ export function ImportForm({ schools }: { schools: { id: string; name: string }[
       {report?.imported && (
         <Alert role="status">
           <AlertDescription>
-            {report.total} alunos importados. <Link href="/alunos">Ver alunos</Link>
+            {report.total} {noun} importados. <Link href={listHref}>Ver {noun}</Link>
           </AlertDescription>
         </Alert>
       )}
@@ -110,7 +119,9 @@ export function ImportForm({ schools }: { schools: { id: string; name: string }[
       {report && !report.imported && report.errorCount === 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>{report.total} alunos prontos para importar</CardTitle>
+            <CardTitle>
+              {report.total} {noun} prontos para importar
+            </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3">
             <ul className="grid gap-1 text-sm">

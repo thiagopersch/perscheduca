@@ -18,6 +18,8 @@ describe("matriz de permissões (seção 5 do plano)", () => {
     ["occurrence.write", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT", "TEACHER"]],
     ["announcement.write", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT"]],
     ["family.portal", ["FAMILY"]],
+    ["lgpd.export", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT"]],
+    ["lgpd.anonymize", ["NETWORK_ADMIN"]],
     ["finance.manage", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT"]],
     ["reportCard.read", Object.values(Role)],
     ["invitations.manage", ["NETWORK_ADMIN"]],
@@ -26,7 +28,7 @@ describe("matriz de permissões (seção 5 do plano)", () => {
   });
 
   it("cobre todas as permissões declaradas", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(13);
+    expect(Object.keys(PERMISSIONS)).toHaveLength(15);
   });
 
   it("limita professor e família ao que é deles", () => {

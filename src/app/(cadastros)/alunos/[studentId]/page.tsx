@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import { addGuardian, removeGuardian, updateStudent } from "@/app/actions/registrations";
+import { removeStudent, restoreStudent } from "@/app/actions/records";
+import { ActionButton } from "@/components/action-button";
 import { ConfirmButton } from "@/components/confirm-button";
+import { RemoveButton } from "@/components/removal";
 import { EnrollmentHistory } from "@/components/enrollment-history";
 import { Occurrences } from "@/components/occurrences";
 import { ItemList } from "@/components/item-list";
 import { RecordForm } from "@/components/record-form";
 import { StudentFinance } from "@/components/student-finance";
+import { StudentPrivacy } from "@/components/student-privacy";
 import { requireActor } from "@/lib/session";
 import { RELATIONSHIPS } from "@/modules/enrollment/schemas";
 import { getStudentRecord } from "@/modules/enrollment/service";
@@ -97,6 +101,14 @@ export default async function Page({ params }: PageProps<"/alunos/[studentId]">)
           { name: "email", label: "E-mail (opcional)", type: "email" },
         ]}
       />
+      <StudentPrivacy
+        actor={actor}
+        studentId={student.id}
+        guardians={student.guardians.map(({ guardian }) => ({
+          id: guardian.id,
+          name: guardian.name,
+        }))}
+      />
       <RecordForm
         title="Dados do aluno"
         submitLabel="Salvar"
@@ -112,6 +124,14 @@ export default async function Page({ params }: PageProps<"/alunos/[studentId]">)
           nis: student.nis ?? "",
         }}
       />
+      {can(actor.role, "school.configure") &&
+        (!student.archivedAt ? (
+          <RemoveButton action={removeStudent.bind(null, student.id)} name="o aluno" />
+        ) : (
+          !student.anonymizedAt && (
+            <ActionButton action={restoreStudent.bind(null, student.id)} label="Reativar aluno" />
+          )
+        ))}
     </>
   );
 }

@@ -116,6 +116,26 @@ test("um bimestre completo", async ({ page }) => {
     await opens("/turmas/vagas?ano=2027", /Vagas/);
     await opens("/turmas/bolsa-familia?mes=2027-02", /Bolsa Família/);
     await opens("/gestao/financeiro", /Financeiro/);
+    await opens("/gestao/curriculo", /Currículo/);
+    await opens("/gestao/escolas", /Escolas/);
+    await opens("/turmas/salas", /Salas/);
+    await opens("/gestao/professores/importar", /Importar professores/);
+    await opens("/gestao/pessoas", /Pessoas/);
+  });
+
+  await test.step("LGPD", async () => {
+    await page.goto(`/turmas/${classId}`);
+    await page.getByRole("link", { name: "Aluno E2E" }).click();
+    await page.waitForURL(/alunos/);
+    await page.waitForLoadState("networkidle");
+    await page.getByLabel("Responsável", { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel("Finalidade").selectOption("IMAGE");
+    await page.getByLabel("Resposta", { exact: true }).selectOption("yes");
+    await page.getByRole("button", { name: "Registrar", exact: true }).last().click();
+    await expect(page.getByText("Uso de imagem: autorizado")).toBeVisible();
+    const link = page.getByRole("link", { name: "Exportar os dados do aluno (JSON)" });
+    const response = await page.request.get((await link.getAttribute("href"))!);
+    expect((await response.json()).consents).toHaveLength(1);
   });
 
   await test.step("telas do professor", async () => {

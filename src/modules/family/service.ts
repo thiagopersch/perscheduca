@@ -8,6 +8,7 @@ import { describeError, logger } from "@/lib/logger";
 import { sendPush } from "@/lib/push";
 import { getQueue } from "@/lib/queue";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
+import { requireActiveSchool } from "@/modules/school/service";
 import { buildReportCard, type ReportCard } from "@/modules/assessment/service";
 import { enrollStudents } from "@/modules/enrollment/service";
 import { findUserIdsByEmails, getUserEmail } from "@/modules/identity/service";
@@ -144,11 +145,12 @@ export async function listAnnouncements(actor: Actor) {
   authorize(actor, "announcement.write");
   return withTenant(actor.tenantId, async (tx) => {
     const schools = await tx.school.findMany({
-      where: { id: schoolScope(actor) },
+      where: { id: schoolScope(actor), archivedAt: null },
       orderBy: { name: "asc" },
     });
     const classes = await tx.classGroup.findMany({
       where: {
+        archivedAt: null,
         academicYear: { schoolId: schoolScope(actor), year: { gte: new Date().getFullYear() } },
       },
       include: { academicYear: { include: { school: true } } },
@@ -183,6 +185,7 @@ export async function createAnnouncement(actor: Actor, input: unknown) {
       throw notFound();
     }
     authorizeSchool(actor, "announcement.write", schoolId);
+    await requireActiveSchool(tx, schoolId);
     const created = await tx.announcement.create({
       data: {
         tenantId: actor.tenantId,
@@ -326,7 +329,10 @@ export async function listReenrollments(actor: Actor) {
     const items = [];
     for (const request of requests) {
       const classes = await tx.classGroup.findMany({
-        where: { academicYear: { schoolId: request.student.schoolId, year: request.year } },
+        where: {
+          archivedAt: null,
+          academicYear: { schoolId: request.student.schoolId, year: request.year },
+        },
         orderBy: { name: "asc" },
       });
       items.push({ ...request, classes });

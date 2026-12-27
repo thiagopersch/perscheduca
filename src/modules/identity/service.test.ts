@@ -8,6 +8,8 @@ import {
   createInvitation,
   findInvitation,
   listOpenInvitations,
+  listPeople,
+  removeMembership,
   resolveAccess,
   revokeInvitation,
   selectMembership,
@@ -213,5 +215,23 @@ describe("permissão e isolamento", () => {
 
     const access = await resolveAccess(actorA.userId, actorB.membershipId);
     expect(access.actor?.tenantId).toBe(actorA.tenantId);
+  });
+});
+
+describe("retirar vínculo", () => {
+  it("só dentro da própria rede, e nunca o próprio acesso", async () => {
+    const actor = await createActor();
+    const { membership } = await createUser(actor.tenantId, "TEACHER");
+
+    await expect(removeMembership(actorB, { membershipId: membership.id })).rejects.toThrow(
+      "não encontrado",
+    );
+    await expect(removeMembership(actor, { membershipId: actor.membershipId })).rejects.toThrow(
+      "próprio acesso",
+    );
+
+    await removeMembership(actor, { membershipId: membership.id });
+    const people = await listPeople(actor);
+    expect(people.map((person) => person.membershipId)).toEqual([actor.membershipId]);
   });
 });

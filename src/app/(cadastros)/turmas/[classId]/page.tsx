@@ -3,7 +3,9 @@ import Link from "next/link";
 import { requestBatch } from "@/app/actions/gradebook";
 import { assignTeacher, unassignTeacher, updateClassGroup } from "@/app/actions/registrations";
 import { ActionButton } from "@/components/action-button";
+import { removeClassGroup } from "@/app/actions/records";
 import { ConfirmButton } from "@/components/confirm-button";
+import { RemoveButton } from "@/components/removal";
 import { EnrollPanel } from "@/components/enroll-panel";
 import { ItemList } from "@/components/item-list";
 import { RecordForm } from "@/components/record-form";
@@ -41,7 +43,14 @@ export default async function Page({ params, searchParams }: PageProps<"/turmas/
       <p className="text-sm text-muted-foreground">
         {group.academicYear.school.name} · {group.gradeLevel.name} · {SHIFTS[group.shift]} ·{" "}
         {group.enrollments.length} de {group.capacity} vagas ocupadas
+        {group.roomId &&
+          ` · sala ${group.rooms.find((room) => room.id === group.roomId)?.name ?? "inativa"}`}
       </p>
+      {group.roomWarnings.map((warning) => (
+        <p key={warning} role="alert" className="text-sm text-destructive">
+          Atenção: {warning}
+        </p>
+      ))}
 
       {can(actor.role, "period.close") && (
         <div className="flex flex-wrap gap-2">
@@ -177,7 +186,12 @@ export default async function Page({ params, searchParams }: PageProps<"/turmas/
             title="Dados da turma"
             submitLabel="Salvar"
             action={updateClassGroup.bind(null, group.id)}
-            defaultValues={{ name: group.name, shift: group.shift, capacity: group.capacity }}
+            defaultValues={{
+              name: group.name,
+              shift: group.shift,
+              capacity: group.capacity,
+              roomId: group.roomId ?? "",
+            }}
             fields={[
               { name: "name", label: "Nome da turma" },
               {
@@ -187,8 +201,20 @@ export default async function Page({ params, searchParams }: PageProps<"/turmas/
                 options: Object.entries(SHIFTS).map(([value, label]) => ({ value, label })),
               },
               { name: "capacity", label: "Capacidade", type: "number" },
+              {
+                name: "roomId",
+                label: "Sala (opcional)",
+                type: "select",
+                options: group.rooms.map((room) => ({
+                  value: room.id,
+                  label: `${room.name} (${room.capacity} lugares)`,
+                })),
+              },
             ]}
           />
+          {!group.archivedAt && (
+            <RemoveButton action={removeClassGroup.bind(null, group.id)} name={group.name} />
+          )}
         </>
       )}
     </>

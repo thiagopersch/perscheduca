@@ -182,6 +182,8 @@ model School {
   teachers      TeacherSchool[]
   announcements Announcement[]
   feePlans      FeePlan[]
+  archivedAt    DateTime?          @map("archived_at") @db.Timestamptz
+  rooms         Room[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -290,6 +292,7 @@ model Course {
 
   tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   gradeLevels GradeLevel[]
+  archivedAt  DateTime?    @map("archived_at") @db.Timestamptz
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -308,6 +311,7 @@ model GradeLevel {
 
   classGroups    ClassGroup[]
   attendanceMode AttendanceMode @default(PER_LESSON) @map("attendance_mode")
+  archivedAt     DateTime?      @map("archived_at") @db.Timestamptz
 
   @@unique([tenantId, id])
   @@unique([courseId, name])
@@ -331,6 +335,7 @@ model Subject {
   termResults TermResult[]
   timetable   TimetableSlot[]
   plans       LessonPlan[]
+  archivedAt  DateTime?            @map("archived_at") @db.Timestamptz
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -375,6 +380,9 @@ model Student {
   occurrences   Occurrence[]
   reenrollments ReenrollmentRequest[]
   contracts     Contract[]
+  archivedAt    DateTime?             @map("archived_at") @db.Timestamptz
+  anonymizedAt  DateTime?             @map("anonymized_at") @db.Timestamptz
+  consents      Consent[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, cpf])
@@ -433,6 +441,7 @@ model Teacher {
   subjects TeacherSubject[]
 
   assignments TeachingAssignment[]
+  archivedAt  DateTime?            @map("archived_at") @db.Timestamptz
 
   @@unique([tenantId, id])
   @@unique([tenantId, email])
@@ -492,6 +501,9 @@ model ClassGroup {
   timetable     TimetableSlot[]
   plans         LessonPlan[]
   announcements Announcement[]
+  archivedAt    DateTime?            @map("archived_at") @db.Timestamptz
+  roomId        String?              @map("room_id") @db.Uuid
+  room          Room?                @relation(fields: [tenantId, roomId], references: [tenantId, id], onDelete: Restrict)
 
   @@unique([tenantId, id])
   @@unique([academicYearId, name])
@@ -953,4 +965,46 @@ model PaymentEvent {
 
   @@id([tenantId, eventId])
   @@map("payment_events")
+}
+
+model Room {
+  id         String    @id @default(uuid()) @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  schoolId   String    @map("school_id") @db.Uuid
+  name       String
+  capacity   Int
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz
+
+  school      School       @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Restrict)
+  classGroups ClassGroup[]
+
+  @@unique([tenantId, id])
+  @@unique([schoolId, name])
+  @@map("rooms")
+}
+
+enum ConsentPurpose {
+  IMAGE
+  OPTIONAL_COMMUNICATION
+  HEALTH_DATA
+
+  @@map("consent_purpose")
+}
+
+/// Somente inclusão: vale o registro mais recente de cada finalidade.
+model Consent {
+  id           String         @id @default(uuid()) @db.Uuid
+  tenantId     String         @map("tenant_id") @db.Uuid
+  studentId    String         @map("student_id") @db.Uuid
+  /// Sem chave estrangeira: o responsável pode ser apagado depois.
+  guardianId   String         @map("guardian_id") @db.Uuid
+  purpose      ConsentPurpose
+  granted      Boolean
+  recordedById String         @map("recorded_by_id")
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  student Student @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([studentId])
+  @@map("consents")
 }

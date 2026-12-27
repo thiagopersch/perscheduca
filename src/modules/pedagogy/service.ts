@@ -42,7 +42,7 @@ export async function getTimetable(actor: Actor, classGroupId: string) {
 /* Mesmo professor no mesmo dia e horário em outra turma do ano. */
 async function findConflicts(tx: TenantTransaction, classGroupId: string, year: number) {
   const slots = await tx.timetableSlot.findMany({
-    where: { classGroup: { academicYear: { year } } },
+    where: { classGroup: { academicYear: { year }, archivedAt: null } },
     include: { classGroup: { include: { assignments: { include: { teacher: true } } } } },
   });
   const teacherOf = (slot: (typeof slots)[number]) =>
@@ -232,6 +232,7 @@ export async function getDashboard(actor: Actor, currentDay = today()) {
     async (tx) => {
       const groups = await tx.classGroup.findMany({
         where: {
+          archivedAt: null,
           academicYear: {
             schoolId: schoolScope(actor),
             year: Number(currentDay.slice(0, 4)),

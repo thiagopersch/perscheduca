@@ -26,8 +26,6 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 
 - O CI nunca rodou: o projeto ainda não tem repositório remoto.
 - A regra "banco só por `withTenant()`" é garantida por `src/lib/architecture.test.ts`, não pelo ESLint.
-- Não há tela para remover o vínculo de uma pessoa (não está no plano).
-- LGPD (consentimento, exportação e anonimização) está na seção 3 do plano, mas em nenhuma fase.
 - O limite de tentativas fica em memória: vale para um único servidor.
 
 ### A confirmar
@@ -65,9 +63,7 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 
 ### Ressalvas
 
-- Não há edição nem exclusão de curso, série e disciplina, nem exclusão de escola, aluno ou professor.
-- Um novo convite acrescenta escolas a quem já tem o perfil, mas não há tela para retirar uma escola.
-- A importação cobre alunos e responsáveis, não professores. Limite de 2.000 linhas e 900 KB.
+- A importação de alunos (com responsáveis) e de professores aceita até 2.000 linhas e 900 KB.
 - Professor ainda não é ligado ao usuário que faz login. Isso é necessário até a Fase 3.
 
 ### A confirmar
@@ -103,7 +99,6 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 
 - Aluno sem CPF e sem código não pode ser recebido por outra escola: preencha um dos dois antes.
 - A lista para enturmar mostra até 200 alunos por vez.
-- Não há exclusão de turma.
 - A atribuição de aulas não exige que a disciplina esteja no cadastro do professor.
 
 ## Fase 3: professor (concluída, aguardando revisão)
@@ -247,4 +242,35 @@ As fases 3 a 8 foram implementadas. `npm run test:e2e` percorre matrícula, cham
 - Tempo de uma chamada com 35 alunos no celular.
 - Textos e campos do boletim, do histórico e da declaração, com a escola.
 - Tabela de notas por conceito, se alguma série usar.
-- O servidor de desenvolvimento mostra um aviso de descontinuação do `pg` (consultas simultâneas na mesma conexão), que precisa ser resolvido antes do `pg` 9.
+
+## Complementos (28/12/2026)
+
+- [x] Editar, excluir e inativar curso, série, disciplina, escola, turma, aluno e professor
+- [x] Retirar o acesso de uma pessoa, ou só uma escola dela (tela Pessoas, só o admin da rede)
+- [x] Salas, com sala fixa por turma e aviso de conflito de turno e de lotação
+- [x] Importação de professores por planilha
+- [x] LGPD: consentimento, exportação (JSON) e anonimização
+- [x] Aviso do `pg` resolvido em `src/lib/serialized-adapter.ts` (remover quando o Prisma fizer isso)
+- [x] Chamada aberta sem conexão, testada com o servidor de produção (`e2e/offline.spec.ts`)
+
+### Decisões confirmadas
+
+- Excluir: sem histórico, apaga; com histórico, inativa e pode ser reativado.
+- Anonimização por inteiro só para quem nunca teve matrícula. Com histórico, sai só o contato.
+- Consentimentos: uso de imagem, comunicação opcional e dados de saúde (só a autorização).
+- Sala fixa por turma; conflito e lotação geram aviso, não bloqueio.
+
+### Decisões tomadas durante a execução (a revisar)
+
+- Quem tem contrato financeiro é tratado como "com histórico" na anonimização.
+- Não se anonimiza nem se exclui aluno com matrícula ativa.
+- Excluir aluno é da direção e do admin; a secretaria não exclui. Excluir escola é só do admin.
+- Exportar dados é do admin e da direção; anonimizar, só do admin. A secretaria registra consentimento.
+- A família não registra o consentimento pelo portal: a secretaria registra o que o responsável informar.
+- Exportação cobre alunos (com responsáveis). Não há exportação dos dados de professor ou usuário.
+
+### Teste sem conexão
+
+`npm run build && npm start`, e em outro terminal `E2E_OFFLINE=1 npx playwright test offline`.
+O erro "destination stream errored" do servidor de desenvolvimento aparece quando o navegador troca de
+página enquanto a anterior ainda chega (causa provável); nenhum teste falha por causa dele.

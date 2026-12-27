@@ -1,11 +1,12 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { recordAction } from "@/lib/audit";
 import { authorize, authorizeSchool, schoolScope, type Actor } from "@/lib/authorization";
 import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
 import type { Permission } from "@/modules/identity/permissions";
 import { getUserEmail } from "@/modules/identity/service";
-import { requireAcademicYear } from "@/modules/school/service";
+import { requireAcademicYear, requireActiveSchool } from "@/modules/school/service";
 import {
   assignmentSchema,
   attendanceModeSchema,
@@ -17,6 +18,8 @@ import {
   subjectSchema,
   teacherSchema,
 } from "./schemas";
+import { findRoomProblems } from "./rooms";
+import { readTeacherRows, validateTeacherRows } from "./teacher-import";
 
 const notFound = () => new DomainError("not_found", "Registro não encontrado.");
 
@@ -26,9 +29,28 @@ export async function getCatalog(actor: Actor) {
   return withTenant(actor.tenantId, async (tx) => ({
     courses: await tx.course.findMany({
       orderBy: { name: "asc" },
-      include: { gradeLevels: { orderBy: [{ position: "asc" }, { name: "asc" }] } },
+      where: { archivedAt: null },
+      include: {
+        gradeLevels: {
+          where: { archivedAt: null },
+          orderBy: [{ position: "asc" }, { name: "asc" }],
+        },
+      },
     }),
-    subjects: await tx.subject.findMany({ orderBy: { name: "asc" } }),
+    subjects: await tx.subject.findMany({
+      where: { archivedAt: null },
+      orderBy: { name: "asc" },
+    }),
+  }));
+}
+
+export async function getArchivedCatalog(actor: Actor) {
+  authorize(actor, "school.configure");
+  const args = { where: { archivedAt: { not: null } }, orderBy: { name: "asc" as const } };
+  return withTenant(actor.tenantId, async (tx) => ({
+    courses: await tx.course.findMany(args),
+    gradeLevels: await tx.gradeLevel.findMany({ ...args, include: { course: true } }),
+    subjects: await tx.subject.findMany(args),
   }));
 }
 
@@ -45,6 +67,9 @@ export async function createGradeLevel(actor: Actor, input: unknown) {
   authorize(actor, "catalog.manage");
   const data = gradeLevelSchema.parse(input);
   await withTenant(actor.tenantId, async (tx) => {
+    if (!(await tx.course.count({ where: { id: data.courseId, archivedAt: null } }))) {
+      throw new DomainError("archived", "O curso está inativo ou não foi encontrado.");
+    }
     const grade = await tx.gradeLevel.create({ data: { ...data, tenantId: actor.tenantId } });
     await recordAction(tx, actor, "grade_level.created", "GradeLevel", grade.id);
   });
@@ -78,6 +103,10 @@ export async function saveCurriculumItem(actor: Actor, yearId: string, input: un
   await withTenant(actor.tenantId, async (tx) => {
     await requireAcademicYear(tx, actor, "school.configure", yearId);
     const { gradeLevelId, subjectId, annualHours } = data;
+    const active =
+      (await tx.gradeLevel.count({ where: { id: gradeLevelId, archivedAt: null } })) &&
+      (await tx.subject.count({ where: { id: subjectId, archivedAt: null } }));
+    if (!active) throw new DomainError("archived", "A série ou a disciplina está inativa.");
     const item = await tx.curriculum.upsert({
       where: {
         academicYearId_gradeLevelId_subjectId: { academicYearId: yearId, gradeLevelId, subjectId },
@@ -115,11 +144,11 @@ function visibleTeachers(actor: Actor) {
   return scope ? { schools: { some: { schoolId: scope } } } : {};
 }
 
-export async function listTeachers(actor: Actor) {
+export async function listTeachers(actor: Actor, { archived = false } = {}) {
   authorize(actor, "school.configure");
   return withTenant(actor.tenantId, (tx) =>
     tx.teacher.findMany({
-      where: visibleTeachers(actor),
+      where: { ...visibleTeachers(actor), archivedAt: archived ? { not: null } : null },
       orderBy: { name: "asc" },
       include: {
         schools: { include: { school: true } },
@@ -161,6 +190,7 @@ export async function createTeacher(actor: Actor, input: unknown) {
   const { schoolIds, subjectIds, ...data } = teacherSchema.parse(input);
   schoolIds.forEach((id) => authorizeSchool(actor, "school.configure", id));
   await withTenant(actor.tenantId, async (tx) => {
+    for (const schoolId of schoolIds) await requireActiveSchool(tx, schoolId);
     const teacher = await tx.teacher.create({ data: { ...data, tenantId: actor.tenantId } });
     await setLinks(tx, actor.tenantId, teacher.id, schoolIds, subjectIds);
     await recordAction(tx, actor, "teacher.created", "Teacher", teacher.id);
@@ -221,13 +251,24 @@ export async function listClassGroups(actor: Actor) {
   authorize(actor, "enrollment.manage");
   return withTenant(actor.tenantId, (tx) =>
     tx.classGroup.findMany({
-      where: { academicYear: { schoolId: schoolScope(actor) } },
+      where: { academicYear: { schoolId: schoolScope(actor) }, archivedAt: null },
       include: { academicYear: { include: { school: true } }, gradeLevel: true, ...occupancy },
       orderBy: [
         { academicYear: { year: "desc" } },
         { academicYear: { school: { name: "asc" } } },
         { name: "asc" },
       ],
+    }),
+  );
+}
+
+export async function listArchivedClassGroups(actor: Actor) {
+  authorize(actor, "school.configure");
+  return withTenant(actor.tenantId, (tx) =>
+    tx.classGroup.findMany({
+      where: { academicYear: { schoolId: schoolScope(actor) }, archivedAt: { not: null } },
+      include: { academicYear: { include: { school: true } } },
+      orderBy: [{ academicYear: { year: "desc" } }, { name: "asc" }],
     }),
   );
 }
@@ -248,7 +289,7 @@ export async function getClassGroup(actor: Actor, classGroupId: string) {
       orderBy: { subject: { name: "asc" } },
     });
     const teachers = await tx.teacher.findMany({
-      where: { schools: { some: { schoolId: group.academicYear.schoolId } } },
+      where: { schools: { some: { schoolId: group.academicYear.schoolId } }, archivedAt: null },
       orderBy: { name: "asc" },
     });
     const enrollments = await tx.enrollment.findMany({
@@ -256,9 +297,34 @@ export async function getClassGroup(actor: Actor, classGroupId: string) {
       include: { student: { select: { id: true, name: true } } },
       orderBy: { student: { name: "asc" } },
     });
+    const rooms = await tx.room.findMany({
+      where: { schoolId: group.academicYear.schoolId, archivedAt: null },
+      orderBy: { name: "asc" },
+    });
+    const room = group.roomId
+      ? await tx.room.findUnique({
+          where: { id: group.roomId },
+          include: {
+            classGroups: { where: { archivedAt: null }, include: { academicYear: true } },
+          },
+        })
+      : null;
+    const roomWarnings = room
+      ? findRoomProblems(
+          room.capacity,
+          room.classGroups.map((item) => ({
+            className: item.name,
+            year: item.academicYear.year,
+            shift: item.shift,
+            classCapacity: item.capacity,
+          })),
+        ).filter((problem) => problem.includes(group.name))
+      : [];
     return {
       ...group,
-      subjects: curriculum.map((item) => item.subject),
+      rooms,
+      roomWarnings,
+      subjects: curriculum.filter((item) => !item.subject.archivedAt).map((item) => item.subject),
       assignments,
       teachers,
       enrollments,
@@ -270,11 +336,23 @@ export async function createClassGroup(actor: Actor, input: unknown) {
   authorize(actor, "school.configure");
   const data = classGroupSchema.parse(input);
   return withTenant(actor.tenantId, async (tx) => {
-    await requireAcademicYear(tx, actor, "school.configure", data.academicYearId);
+    const year = await requireAcademicYear(tx, actor, "school.configure", data.academicYearId);
+    if (year.school.archivedAt) throw new DomainError("archived", "A escola está inativa.");
+    if (!(await tx.gradeLevel.count({ where: { id: data.gradeLevelId, archivedAt: null } }))) {
+      throw new DomainError("archived", "A série está inativa.");
+    }
+    await requireRoomOfSchool(tx, data.roomId, year.schoolId);
     const group = await tx.classGroup.create({ data: { ...data, tenantId: actor.tenantId } });
     await recordAction(tx, actor, "class_group.created", "ClassGroup", group.id);
     return group;
   });
+}
+
+async function requireRoomOfSchool(tx: TenantTransaction, roomId: string | null, schoolId: string) {
+  if (!roomId) return;
+  if (!(await tx.room.count({ where: { id: roomId, schoolId, archivedAt: null } }))) {
+    throw new DomainError("not_found", "Essa sala não é desta escola ou está inativa.");
+  }
 }
 
 /* Trava a turma até o fim da transação, para duas matrículas não disputarem a mesma vaga. */
@@ -286,7 +364,11 @@ export async function updateClassGroup(actor: Actor, classGroupId: string, input
   authorize(actor, "school.configure");
   const data = classGroupUpdateSchema.parse(input);
   await withTenant(actor.tenantId, async (tx) => {
-    await requireClassGroup(tx, actor, "school.configure", classGroupId);
+    const current = await requireClassGroup(tx, actor, "school.configure", classGroupId);
+    /* Manter a sala que já era da turma é permitido, mesmo inativa. */
+    if (data.roomId !== current.roomId) {
+      await requireRoomOfSchool(tx, data.roomId, current.academicYear.schoolId);
+    }
     await lockClassGroup(tx, classGroupId);
     const occupied = await tx.enrollment.count({ where: { classGroupId, status: "ACTIVE" } });
     if (data.capacity < occupied) {
@@ -312,7 +394,7 @@ export async function assignTeacher(actor: Actor, classGroupId: string, input: u
       throw new DomainError("not_in_curriculum", "A disciplina não está na matriz desta série.");
     }
     const inSchool = await tx.teacherSchool.count({
-      where: { teacherId, schoolId: group.academicYear.schoolId },
+      where: { teacherId, schoolId: group.academicYear.schoolId, teacher: { archivedAt: null } },
     });
     if (!inSchool) {
       throw new DomainError("not_found", "O professor não está vinculado a esta escola.");
@@ -346,7 +428,10 @@ const classContext = {
 /* Cadastro de professor ligado à pessoa que está usando o sistema. */
 async function teacherOf(tx: TenantTransaction, email: string | null) {
   if (!email) return null;
-  return tx.teacher.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
+  /* Professor inativo perde o acesso às turmas. */
+  return tx.teacher.findFirst({
+    where: { email: { equals: email, mode: "insensitive" }, archivedAt: null },
+  });
 }
 
 /*
@@ -418,4 +503,64 @@ export async function setAttendanceMode(actor: Actor, gradeLevelId: string, inpu
     await tx.gradeLevel.update({ where: { id: gradeLevelId }, data: { attendanceMode } });
     await recordAction(tx, actor, "grade_level.attendance_mode", "GradeLevel", gradeLevelId);
   });
+}
+
+/*
+ * Sem `confirm`, só confere. Com `confirm`, grava tudo de uma vez, e somente se
+ * nenhuma linha tiver erro.
+ */
+export async function importTeachers(
+  actor: Actor,
+  schoolId: string,
+  file: { name: string; content: Buffer },
+  { confirm }: { confirm: boolean },
+) {
+  authorizeSchool(actor, "school.configure", schoolId);
+  const rows = await readTeacherRows(file.content, file.name);
+
+  return withTenant(
+    actor.tenantId,
+    async (tx) => {
+      if (!(await tx.school.count({ where: { id: schoolId, archivedAt: null } }))) {
+        throw new DomainError("not_found", "Escola não encontrada ou inativa.");
+      }
+      const subjects = await tx.subject.findMany({ where: { archivedAt: null } });
+      const teachers = await tx.teacher.findMany({ include: { schools: true } });
+      const { parsed, errors } = validateTeacherRows(rows, {
+        subjects,
+        teachers: teachers.map((item) => ({
+          name: item.name,
+          email: item.email,
+          inSchool: item.schools.some((link) => link.schoolId === schoolId),
+        })),
+      });
+      const imported = confirm && errors.length === 0;
+      if (imported) {
+        const tenantId = actor.tenantId;
+        const data = parsed.map((row) => ({ ...row, id: randomUUID() }));
+        await tx.teacher.createMany({
+          data: data.map(({ id, name, email }) => ({ id, tenantId, name, email })),
+        });
+        await tx.teacherSchool.createMany({
+          data: data.map(({ id }) => ({ tenantId, teacherId: id, schoolId })),
+        });
+        await tx.teacherSubject.createMany({
+          data: data.flatMap(({ id, subjectIds }) =>
+            subjectIds.map((subjectId) => ({ tenantId, teacherId: id, subjectId })),
+          ),
+        });
+        await recordAction(tx, actor, "teachers.imported", "School", schoolId, {
+          count: data.length,
+        });
+      }
+      return {
+        imported,
+        total: rows.length,
+        errorCount: errors.length,
+        errors: errors.slice(0, 100),
+        sample: parsed.slice(0, 10).map((row) => ({ line: row.line, name: row.name })),
+      };
+    },
+    { timeout: 60_000 },
+  );
 }

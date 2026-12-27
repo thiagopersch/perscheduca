@@ -6,6 +6,7 @@ import { today } from "@/lib/dates";
 import { env } from "@/lib/env";
 import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
+import { requireActiveSchool } from "@/modules/school/service";
 import { getUserEmail } from "@/modules/identity/service";
 import { amountDue, discounted, effectiveDue } from "./calc";
 import { hasValidSignature, paymentProvider, simulatedCharge } from "./provider";
@@ -32,7 +33,7 @@ export async function listFeePlans(actor: Actor) {
   authorize(actor, "finance.manage");
   return withTenant(actor.tenantId, async (tx) => ({
     schools: await tx.school.findMany({
-      where: { id: schoolScope(actor) },
+      where: { id: schoolScope(actor), archivedAt: null },
       orderBy: { name: "asc" },
     }),
     plans: await tx.feePlan.findMany({
@@ -48,6 +49,7 @@ export async function createFeePlan(actor: Actor, input: unknown) {
   const data = feePlanSchema.parse(input);
   authorizeSchool(actor, "finance.manage", data.schoolId);
   return withTenant(actor.tenantId, async (tx) => {
+    await requireActiveSchool(tx, data.schoolId);
     const plan = await tx.feePlan.create({ data: { ...data, tenantId: actor.tenantId } });
     await recordAction(tx, actor, "fee_plan.created", "FeePlan", plan.id);
     return plan;
@@ -100,6 +102,7 @@ export async function createContract(actor: Actor, studentId: string, input: unk
   const data = contractSchema.parse(input);
   const created = await withTenant(actor.tenantId, async (tx) => {
     const student = await requireStudent(tx, actor, studentId);
+    if (student.archivedAt) throw new DomainError("archived", "O aluno está inativo.");
     const plan = await tx.feePlan.findUnique({ where: { id: data.planId } });
     if (!plan || plan.schoolId !== student.schoolId) {
       throw new DomainError("invalid_plan", "Escolha um plano da escola do aluno.");
