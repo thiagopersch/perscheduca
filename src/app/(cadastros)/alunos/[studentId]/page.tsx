@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import { addGuardian, removeGuardian, updateStudent } from "@/app/actions/registrations";
 import { ConfirmButton } from "@/components/confirm-button";
 import { EnrollmentHistory } from "@/components/enrollment-history";
+import { Occurrences } from "@/components/occurrences";
 import { ItemList } from "@/components/item-list";
 import { RecordForm } from "@/components/record-form";
 import { requireActor } from "@/lib/session";
 import { RELATIONSHIPS } from "@/modules/enrollment/schemas";
 import { getStudentRecord } from "@/modules/enrollment/service";
 import { listClassGroups } from "@/modules/academic/service";
+import { can } from "@/modules/identity/permissions";
+import { listOccurrences } from "@/modules/pedagogy/service";
 import { studentFields } from "../student-fields";
 
 export const metadata: Metadata = { title: "Aluno" };
@@ -33,6 +36,10 @@ export default async function Page({ params }: PageProps<"/alunos/[studentId]">)
     );
   }
 
+  const occurrences = can(actor.role, "occurrence.write")
+    ? await listOccurrences(actor, studentId)
+    : null;
+
   return (
     <>
       <h1 className="text-xl font-semibold">{student.name}</h1>
@@ -45,6 +52,12 @@ export default async function Page({ params }: PageProps<"/alunos/[studentId]">)
         </p>
       )}
       {history}
+      {occurrences && (
+        <>
+          <h2 className="font-semibold">Ocorrências e acompanhamento</h2>
+          <Occurrences studentId={student.id} items={occurrences.items} />
+        </>
+      )}
       <h2 className="font-semibold">Responsáveis</h2>
       <ItemList
         items={student.guardians.map(({ guardian, relationship }) => ({

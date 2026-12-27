@@ -22,6 +22,8 @@ export default async function Page() {
       school: classGroup.academicYear.school.name,
       roll: `/aulas/${classGroup.id}/chamada${daily ? "" : query}`,
       grades: `/aulas/${classGroup.id}/notas${query}`,
+      plan: `/aulas/${classGroup.id}/planejamento${query}`,
+      occurrences: `/aulas/${classGroup.id}/ocorrencias`,
     };
   });
 
@@ -40,12 +42,18 @@ export default async function Page() {
             <CardTitle>{card.title}</CardTitle>
             <p className="text-sm text-muted-foreground">{card.school}</p>
           </CardHeader>
-          <CardContent className="flex gap-2">
-            <Button asChild className="h-12 flex-1">
+          <CardContent className="grid grid-cols-2 gap-2">
+            <Button asChild className="h-12">
               <Link href={card.roll}>Chamada</Link>
             </Button>
-            <Button asChild variant="outline" className="h-12 flex-1">
+            <Button asChild variant="outline" className="h-12">
               <Link href={card.grades}>Notas</Link>
+            </Button>
+            <Button asChild variant="outline" className="h-12">
+              <Link href={card.plan}>Planejamento</Link>
+            </Button>
+            <Button asChild variant="outline" className="h-12">
+              <Link href={card.occurrences}>Ocorrências</Link>
             </Button>
           </CardContent>
         </Card>

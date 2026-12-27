@@ -14,6 +14,10 @@ const key = (date: Date) => date.toISOString().slice(0, 10);
  * recessos, mais os dias letivos extras (um sábado, por exemplo).
  */
 export function countSchoolDays(terms: Range[], exceptions: Exception[]): number {
+  return schoolDays(terms, exceptions).size;
+}
+
+function schoolDays(terms: Range[], exceptions: Exception[]): Set<string> {
   const days = new Set<string>();
   for (const { startsOn, endsOn } of terms) {
     for (let time = startsOn.getTime(); time <= endsOn.getTime(); time += DAY) {
@@ -26,7 +30,7 @@ export function countSchoolDays(terms: Range[], exceptions: Exception[]): number
     if (kind === "EXTRA_SCHOOL_DAY") days.add(key(date));
     else days.delete(key(date));
   }
-  return days.size;
+  return days;
 }
 
 /* Devolve o problema encontrado nos períodos, ou null. */
@@ -43,4 +47,9 @@ export function findTermProblem(terms: Range[], year: number): string | null {
     }
   }
   return null;
+}
+
+/* Os dias letivos, em ordem, como aaaa-mm-dd. */
+export function listSchoolDays(terms: Range[], exceptions: Exception[]): string[] {
+  return [...schoolDays(terms, exceptions)].sort();
 }

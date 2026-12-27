@@ -147,12 +147,14 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 - O backup fica na própria máquina, em `./backups`. Em produção, copie para outro lugar. Os PDFs em lote não entram no backup porque podem ser gerados de novo.
 - O teste ponta a ponta usa o Chrome instalado e cria uma rede fictícia a cada execução no banco local.
 
-## Fase 5: operação pedagógica
+## Fase 5: rotina pedagógica (concluída, aguardando revisão)
 
-- [ ] Diário de classe e planejamento de aula
-- [ ] Grade de horários com alerta de conflito
-- [ ] Ocorrências e acompanhamento pedagógico
-- [ ] Painel da direção
+- [x] Diário de classe (conteúdo junto da chamada) e planejamento de aula
+- [x] Grade de horários com alerta de conflito de professor
+- [x] Ocorrências e acompanhamento pedagógico
+- [x] Painel da direção: faltas abaixo do mínimo, médias baixas e diários atrasados
+
+Decisão: o diário fica atrasado 3 dias letivos depois da aula prevista na grade, se não houver conteúdo registrado.
 
 ## Fase 6: família e comunicação
 

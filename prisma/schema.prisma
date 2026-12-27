@@ -174,12 +174,14 @@ model School {
   inepCode  String?  @map("inep_code")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
-  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  memberships MembershipSchool[]
-  invitations InvitationSchool[]
-  years       AcademicYear[]
-  students    Student[]
-  teachers    TeacherSchool[]
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  memberships   MembershipSchool[]
+  invitations   InvitationSchool[]
+  years         AcademicYear[]
+  students      Student[]
+  teachers      TeacherSchool[]
+  announcements Announcement[]
+  feePlans      FeePlan[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -327,6 +329,8 @@ model Subject {
   recoveries  TermRecovery[]
   examScores  FinalExam[]
   termResults TermResult[]
+  timetable   TimetableSlot[]
+  plans       LessonPlan[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -365,7 +369,11 @@ model Student {
   school    School            @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Restrict)
   guardians StudentGuardian[]
 
-  enrollments Enrollment[]
+  enrollments   Enrollment[]
+  nis           String?
+  occurrences   Occurrence[]
+  reenrollments ReenrollmentRequest[]
+  contracts     Contract[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, cpf])
@@ -472,14 +480,17 @@ model ClassGroup {
   shift          Shift
   capacity       Int
 
-  academicYear AcademicYear         @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Restrict)
-  gradeLevel   GradeLevel           @relation(fields: [tenantId, gradeLevelId], references: [tenantId, id], onDelete: Restrict)
-  assignments  TeachingAssignment[]
-  enrollments  Enrollment[]
-  lessons      Lesson[]
-  assessments  Assessment[]
-  closings     PeriodClosing[]
-  batches      DocumentBatch[]
+  academicYear  AcademicYear         @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Restrict)
+  gradeLevel    GradeLevel           @relation(fields: [tenantId, gradeLevelId], references: [tenantId, id], onDelete: Restrict)
+  assignments   TeachingAssignment[]
+  enrollments   Enrollment[]
+  lessons       Lesson[]
+  assessments   Assessment[]
+  closings      PeriodClosing[]
+  batches       DocumentBatch[]
+  timetable     TimetableSlot[]
+  plans         LessonPlan[]
+  announcements Announcement[]
 
   @@unique([tenantId, id])
   @@unique([academicYearId, name])
@@ -581,6 +592,7 @@ model Lesson {
   classGroup ClassGroup         @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
   subject    Subject?           @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
   records    AttendanceRecord[]
+  content    String?
 
   @@unique([tenantId, id])
   @@index([classGroupId, date])
@@ -738,4 +750,206 @@ model DocumentBatch {
 
   @@index([classGroupId])
   @@map("document_batches")
+}
+
+/// Grade de horários: uma disciplina por turma, dia da semana e horário.
+model TimetableSlot {
+  id           String @id @default(uuid()) @db.Uuid
+  tenantId     String @map("tenant_id") @db.Uuid
+  classGroupId String @map("class_group_id") @db.Uuid
+  subjectId    String @map("subject_id") @db.Uuid
+  /// 1 = segunda ... 6 = sábado.
+  weekday      Int
+  period       Int
+
+  classGroup ClassGroup @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+  subject    Subject    @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([classGroupId, weekday, period])
+  @@map("timetable_slots")
+}
+
+model LessonPlan {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  classGroupId String   @map("class_group_id") @db.Uuid
+  subjectId    String   @map("subject_id") @db.Uuid
+  date         DateTime @db.Date
+  content      String
+
+  classGroup ClassGroup @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+  subject    Subject    @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([classGroupId, subjectId, date])
+  @@map("lesson_plans")
+}
+
+enum OccurrenceKind {
+  INCIDENT
+  FOLLOW_UP
+
+  @@map("occurrence_kind")
+}
+
+model Occurrence {
+  id               String         @id @default(uuid()) @db.Uuid
+  tenantId         String         @map("tenant_id") @db.Uuid
+  studentId        String         @map("student_id") @db.Uuid
+  schoolId         String         @map("school_id") @db.Uuid
+  date             DateTime       @db.Date
+  kind             OccurrenceKind
+  description      String
+  sharedWithFamily Boolean        @default(false) @map("shared_with_family")
+  authorUserId     String         @map("author_user_id")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz
+
+  student Student @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([studentId])
+  @@index([schoolId, date])
+  @@map("occurrences")
+}
+
+/// Sem turma, vale para a escola toda.
+model Announcement {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  schoolId     String   @map("school_id") @db.Uuid
+  classGroupId String?  @map("class_group_id") @db.Uuid
+  title        String
+  body         String
+  authorUserId String   @map("author_user_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  school     School             @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Restrict)
+  classGroup ClassGroup?        @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+  reads      AnnouncementRead[]
+
+  @@unique([tenantId, id])
+  @@index([schoolId])
+  @@map("announcements")
+}
+
+model AnnouncementRead {
+  tenantId       String   @map("tenant_id") @db.Uuid
+  announcementId String   @map("announcement_id") @db.Uuid
+  userId         String   @map("user_id")
+  readAt         DateTime @default(now()) @map("read_at") @db.Timestamptz
+
+  announcement Announcement @relation(fields: [tenantId, announcementId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([announcementId, userId])
+  @@map("announcement_reads")
+}
+
+model PushSubscription {
+  tenantId String @map("tenant_id") @db.Uuid
+  userId   String @map("user_id")
+  endpoint String
+  p256dh   String
+  auth     String
+
+  @@id([tenantId, endpoint])
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("request_status")
+}
+
+model ReenrollmentRequest {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @map("tenant_id") @db.Uuid
+  studentId     String        @map("student_id") @db.Uuid
+  year          Int
+  status        RequestStatus @default(PENDING)
+  requestedById String        @map("requested_by_id")
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  student Student @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([studentId, year])
+  @@map("reenrollment_requests")
+}
+
+model FeePlan {
+  id              String  @id @default(uuid()) @db.Uuid
+  tenantId        String  @map("tenant_id") @db.Uuid
+  schoolId        String  @map("school_id") @db.Uuid
+  name            String
+  amount          Decimal @db.Decimal(10, 2)
+  installments    Int
+  dueDay          Int     @map("due_day")
+  finePercent     Decimal @map("fine_percent") @db.Decimal(5, 2)
+  /// Juros ao mês, cobrados por dia de atraso.
+  interestPercent Decimal @map("interest_percent") @db.Decimal(5, 2)
+
+  school    School     @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Restrict)
+  contracts Contract[]
+
+  @@unique([tenantId, id])
+  @@map("fee_plans")
+}
+
+model Contract {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  studentId       String    @map("student_id") @db.Uuid
+  planId          String    @map("plan_id") @db.Uuid
+  year            Int
+  discountPercent Decimal   @default(0) @map("discount_percent") @db.Decimal(5, 2)
+  /// Motivo do desconto ou da bolsa.
+  discountReason  String?   @map("discount_reason")
+  cancelledAt     DateTime? @map("cancelled_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  student  Student   @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Restrict)
+  plan     FeePlan   @relation(fields: [tenantId, planId], references: [tenantId, id], onDelete: Restrict)
+  invoices Invoice[]
+
+  @@unique([tenantId, id])
+  @@index([studentId])
+  @@map("contracts")
+}
+
+enum InvoiceStatus {
+  OPEN
+  PAID
+  CANCELLED
+
+  @@map("invoice_status")
+}
+
+model Invoice {
+  id         String        @id @default(uuid()) @db.Uuid
+  tenantId   String        @map("tenant_id") @db.Uuid
+  contractId String        @map("contract_id") @db.Uuid
+  number     Int
+  dueDate    DateTime      @map("due_date") @db.Date
+  amount     Decimal       @db.Decimal(10, 2)
+  status     InvoiceStatus @default(OPEN)
+  chargeId   String?       @map("charge_id")
+  paidAt     DateTime?     @map("paid_at") @db.Timestamptz
+  paidAmount Decimal?      @map("paid_amount") @db.Decimal(10, 2)
+
+  contract Contract @relation(fields: [tenantId, contractId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([contractId, number])
+  @@index([status, dueDate])
+  @@map("invoices")
+}
+
+/// Eventos do provedor já processados.
+model PaymentEvent {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  eventId   String   @map("event_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([tenantId, eventId])
+  @@map("payment_events")
 }

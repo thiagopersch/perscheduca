@@ -16,6 +16,7 @@ import {
   saveFinalExam,
   saveScore,
 } from "./service";
+import { addOccurrence, getDashboard, listOccurrences, saveSlot } from "../pedagogy/service";
 import { issueDocument, processBatch } from "../documents/service";
 
 let adminA: Actor;
@@ -252,5 +253,38 @@ describe("documentos", () => {
     await processBatch(adminA.tenantId, batch.id);
     const done = await admin.documentBatch.findUniqueOrThrow({ where: { id: batch.id } });
     expect(done.status).toBe("DONE");
+  });
+});
+
+describe("diário, horários e ocorrências", () => {
+  it("aponta diário atrasado até haver conteúdo", async () => {
+    await saveSlot(adminA, classId, { subjectId, weekday: 1, period: 1 });
+    const lateDates = async () =>
+      (await getDashboard(adminA, "2027-02-12")).find((item) => item.id === classId)!.late;
+    expect((await lateDates()).map((item) => item.date)).toContain("2027-02-08");
+    await saveRoll(teacher, {
+      classGroupId: classId,
+      subjectId,
+      date: "2027-02-08",
+      periods: 1,
+      absentIds: [],
+      content: "Frações",
+    });
+    expect((await lateDates()).map((item) => item.date)).not.toContain("2027-02-08");
+  });
+
+  it("registra ocorrência só para aluno das próprias turmas", async () => {
+    const { studentId } = await admin.enrollment.findUniqueOrThrow({
+      where: { id: enrollments[0] },
+    });
+    const input = {
+      date: "2027-02-08",
+      kind: "INCIDENT",
+      description: "Saiu da sala sem avisar.",
+      sharedWithFamily: "no",
+    };
+    await addOccurrence(teacher, studentId, input);
+    await expect(addOccurrence(otherTeacher, studentId, input)).rejects.toThrow("turmas");
+    expect((await listOccurrences(adminA, studentId)).items).toHaveLength(1);
   });
 });

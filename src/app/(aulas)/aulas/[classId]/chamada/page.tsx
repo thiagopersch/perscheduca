@@ -56,6 +56,7 @@ export default async function Page({
           subjectId={roll.daily ? null : subjectId}
           date={date}
           periods={roll.periods}
+          content={roll.content}
           daily={roll.daily}
           recorded={roll.recorded}
           students={roll.students.map(({ enrollmentId, name, present }) => ({

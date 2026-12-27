@@ -12,6 +12,7 @@ type Props = {
   subjectId: string | null;
   date: string;
   periods: number;
+  content: string;
   daily: boolean;
   recorded: boolean;
   students: { enrollmentId: string; name: string; present: boolean }[];
@@ -23,6 +24,7 @@ export function RollCall(props: Props) {
     () => new Set(students.filter((s) => !s.present).map((s) => s.enrollmentId)),
   );
   const [periods, setPeriods] = useState(props.periods);
+  const [content, setContent] = useState(props.content);
   const [status, setStatus] = useState(props.recorded ? "Chamada já registrada." : "");
   const [saving, setSaving] = useState(false);
   const id = rollId({ classGroupId, subjectId, date });
@@ -33,6 +35,7 @@ export function RollCall(props: Props) {
       if (!item || item.userId !== userId) return;
       setAbsent(new Set(item.body.absentIds));
       setPeriods(Number(item.body.periods));
+      setContent(item.body.content ?? "");
       setStatus("Salva no aparelho, aguardando envio.");
     });
   }, [id, userId]);
@@ -44,6 +47,7 @@ export function RollCall(props: Props) {
       subjectId,
       date,
       periods,
+      content,
       absentIds: [...absent],
       key: crypto.randomUUID(),
     };
@@ -102,6 +106,15 @@ export function RollCall(props: Props) {
           );
         })}
       </ul>
+      <label className="grid gap-2 text-sm font-medium">
+        Conteúdo da aula
+        <textarea
+          className="min-h-24 rounded-md border bg-background p-3 text-base font-normal"
+          maxLength={4000}
+          value={content}
+          onChange={(event) => setContent(event.target.value)}
+        />
+      </label>
       <div className="sticky bottom-0 grid gap-2 bg-background py-3">
         {status && (
           <Alert role="status">

@@ -48,6 +48,7 @@ export async function getRoll(actor: Actor, input: unknown) {
       closed: closing !== null,
       recorded: lesson !== null,
       periods: lesson?.periods ?? 1,
+      content: lesson?.content ?? "",
       students: students.map((student) => ({
         ...student,
         present: !absent.has(student.enrollmentId),
@@ -93,7 +94,7 @@ export async function saveRoll(actor: Actor, input: unknown) {
           },
         })
       ).id;
-    if (lesson) await tx.lesson.update({ where: { id }, data: { periods } });
+    await tx.lesson.update({ where: { id }, data: { periods, content: data.content } });
     await tx.attendanceRecord.deleteMany({ where: { lessonId: id } });
     await tx.attendanceRecord.createMany({
       data: students.map((student) => ({

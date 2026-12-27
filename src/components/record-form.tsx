@@ -24,6 +24,7 @@ type Option = { value: string; label: string };
 export type FieldConfig = { name: string; label: string; hint?: string } & (
   | { type?: "text" | "email" | "date" | "number" | "tel" }
   | { type: "select"; options: Option[] }
+  | { type: "textarea" }
   | { type: "checkboxes"; options: Option[] }
 );
 
@@ -99,6 +100,17 @@ export function RecordForm({
                   ))}
                   {error && <p className="text-sm text-destructive">{error}</p>}
                 </fieldset>
+              );
+            }
+            if (field.type === "textarea") {
+              return (
+                <label key={field.name} className="grid gap-2 text-sm font-medium">
+                  {field.label}
+                  <textarea
+                    className="min-h-24 rounded-md border bg-background p-3 text-base font-normal"
+                    {...register(field.name)}
+                  />
+                </label>
               );
             }
             if (field.type === "select") {

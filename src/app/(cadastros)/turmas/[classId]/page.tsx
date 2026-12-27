@@ -48,6 +48,9 @@ export default async function Page({ params, searchParams }: PageProps<"/turmas/
           <Button asChild variant="outline">
             <Link href={`/turmas/${group.id}/periodos`}>Fechar e reabrir períodos</Link>
           </Button>
+          <Button asChild variant="outline">
+            <Link href={`/turmas/${group.id}/horarios`}>Grade de horários</Link>
+          </Button>
         </div>
       )}
       {can(actor.role, "gradebook.correct") && (
