@@ -106,13 +106,33 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 - Não há exclusão de turma.
 - A atribuição de aulas não exige que a disciplina esteja no cadastro do professor.
 
-## Fase 3: professor
+## Fase 3: professor (concluída, aguardando revisão)
 
-- [ ] Chamada no celular
-- [ ] Chamada offline com sincronização idempotente
-- [ ] Avaliações, notas e recuperação
-- [ ] Cálculo de médias e frequência
-- [ ] Fechamento e reabertura de período
+- [x] Chamada no celular
+- [x] Chamada offline: fila no IndexedDB com chave de idempotência, sincroniza ao reconectar e ao abrir o app
+- [x] Avaliações, notas e recuperação
+- [x] Cálculo de médias e frequência, com testes dos casos-limite
+- [x] Fechamento e reabertura de período
+
+**Critério de pronto:** sincronizar duas vezes não duplica (testado). O tempo de uma chamada de 35 alunos não foi cronometrado; ela começa com todos presentes e exige um toque por falta e um para salvar.
+
+### Decisões confirmadas
+
+- Chamada por dia ou por aula, configurável por série (padrão: por aula).
+- Média do período ponderada pelo peso, com uma casa, arredondando 0,05 para cima. Recuperação substitui se for maior.
+- Média anual dos períodos mais exame final: (média + exame) / 2 >= 5,0. Os valores são configuráveis no ano letivo.
+
+### Decisões tomadas durante a execução (a revisar)
+
+- O professor é reconhecido pelo e-mail do cadastro igual ao do acesso.
+- Frequência geral do ano = aulas presentes / aulas dadas (ou dias, na chamada por dia), truncada em uma casa. Não há falta justificada.
+- Quem fecha e reabre período é a direção ou o admin da rede.
+- Para fechar, toda disciplina da matriz precisa de avaliação e de nota para quem já estava na turma na data dela.
+
+### Pendências
+
+- **Avaliação por conceito:** o plano cita como opção, mas não define a escala. Preciso da tabela de conceitos.
+- Abrir a chamada com o aparelho totalmente desconectado não foi testado no navegador; o envio com a rede bloqueada foi.
 
 ## Fase 4: documentos (fim do MVP)
 

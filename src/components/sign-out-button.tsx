@@ -12,6 +12,8 @@ export function SignOutButton() {
   async function signOut() {
     setPending(true);
     await authClient.signOut();
+    /* Telas guardadas para uso sem conexão não ficam no aparelho. */
+    if ("caches" in window) await caches.delete("pages");
     router.replace("/login");
     router.refresh();
   }

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { createCourse, createGradeLevel, createSubject } from "@/app/actions/registrations";
+import { setAttendanceMode } from "@/app/actions/gradebook";
 import { ItemList } from "@/components/item-list";
 import { RecordForm } from "@/components/record-form";
 import { requireActor } from "@/lib/session";
+import { ATTENDANCE_MODES } from "@/modules/academic/schemas";
 import { getCatalog } from "@/modules/academic/service";
 import { can } from "@/modules/identity/permissions";
 
@@ -56,6 +58,36 @@ export default async function Page() {
           ]}
         />
       )}
+      <h2 className="font-semibold">Forma de chamada</h2>
+      {courses
+        .flatMap((course) => course.gradeLevels.map((grade) => ({ course, grade })))
+        .map(({ course, grade }) =>
+          canEdit ? (
+            <RecordForm
+              key={grade.id}
+              title={`${course.name} · ${grade.name}`}
+              submitLabel="Salvar"
+              action={setAttendanceMode.bind(null, grade.id)}
+              defaultValues={{ attendanceMode: grade.attendanceMode }}
+              fields={[
+                {
+                  name: "attendanceMode",
+                  label: "Chamada",
+                  type: "select",
+                  options: Object.entries(ATTENDANCE_MODES).map(([value, label]) => ({
+                    value,
+                    label,
+                  })),
+                },
+              ]}
+            />
+          ) : (
+            <p key={grade.id} className="text-sm">
+              {course.name} · {grade.name}: {ATTENDANCE_MODES[grade.attendanceMode]}
+            </p>
+          ),
+        )}
+
       <h2 className="font-semibold">Disciplinas</h2>
       <ItemList
         items={subjects.map((subject) => ({ id: subject.id, title: subject.name }))}

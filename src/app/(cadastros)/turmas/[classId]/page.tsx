@@ -33,6 +33,39 @@ export default async function Page({ params, searchParams }: PageProps<"/turmas/
         {group.enrollments.length} de {group.capacity} vagas ocupadas
       </p>
 
+      {can(actor.role, "period.close") && (
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href={`/turmas/${group.id}/periodos`}>Fechar e reabrir períodos</Link>
+          </Button>
+        </div>
+      )}
+      {can(actor.role, "gradebook.correct") && (
+        <nav aria-label="Corrigir chamada e notas" className="flex flex-wrap gap-2">
+          {group.gradeLevel.attendanceMode === "DAILY" && (
+            <Button asChild variant="ghost">
+              <Link href={`/aulas/${group.id}/chamada`}>Chamada</Link>
+            </Button>
+          )}
+          {group.assignments.map((item) => (
+            <span key={item.subjectId} className="flex gap-1">
+              {group.gradeLevel.attendanceMode !== "DAILY" && (
+                <Button asChild variant="ghost">
+                  <Link href={`/aulas/${group.id}/chamada?disciplina=${item.subjectId}`}>
+                    Chamada de {item.subject.name}
+                  </Link>
+                </Button>
+              )}
+              <Button asChild variant="ghost">
+                <Link href={`/aulas/${group.id}/notas?disciplina=${item.subjectId}`}>
+                  Notas de {item.subject.name}
+                </Link>
+              </Button>
+            </span>
+          ))}
+        </nav>
+      )}
+
       <h2 className="font-semibold">Alunos</h2>
       <ItemList
         items={group.enrollments.map(({ student }) => ({

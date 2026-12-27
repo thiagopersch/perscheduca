@@ -1,0 +1,36 @@
+/// <reference lib="webworker" />
+import { CacheFirst, ExpirationPlugin, NetworkFirst, Serwist } from "serwist";
+import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
+
+declare global {
+  interface WorkerGlobalScope extends SerwistGlobalConfig {
+    __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
+  }
+}
+declare const self: ServiceWorkerGlobalScope;
+
+/*
+ * Guarda só o necessário para a chamada sem conexão: os arquivos do app e as
+ * telas do professor. Nenhuma outra tela nem API fica no aparelho.
+ */
+const serwist = new Serwist({
+  precacheEntries: self.__SW_MANIFEST,
+  skipWaiting: true,
+  clientsClaim: true,
+  runtimeCaching: [
+    {
+      matcher: ({ request, sameOrigin, url }) =>
+        sameOrigin && request.mode === "navigate" && /^\/(professor|aulas)/.test(url.pathname),
+      handler: new NetworkFirst({ cacheName: "pages", networkTimeoutSeconds: 4 }),
+    },
+    {
+      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/_next/static/"),
+      handler: new CacheFirst({
+        cacheName: "static",
+        plugins: [new ExpirationPlugin({ maxEntries: 200 })],
+      }),
+    },
+  ],
+});
+
+serwist.addEventListeners();

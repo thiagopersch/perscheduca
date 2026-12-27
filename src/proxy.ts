@@ -16,6 +16,7 @@ export const config = {
     "/turmas/:path*",
     "/secretaria/:path*",
     "/professor/:path*",
+    "/aulas/:path*",
     "/familia/:path*",
   ],
 };

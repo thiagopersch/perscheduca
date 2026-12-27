@@ -6,6 +6,7 @@ import {
   saveCurriculumItem,
   saveTerms,
 } from "@/app/actions/registrations";
+import { saveAssessmentRules } from "@/app/actions/gradebook";
 import { ConfirmButton } from "@/components/confirm-button";
 import { ItemList } from "@/components/item-list";
 import { RecordForm } from "@/components/record-form";
@@ -71,6 +72,22 @@ export default async function Page({ params }: PageProps<"/gestao/anos/[yearId]"
             type: "date" as const,
           },
         ]).flat()}
+      />
+
+      <RecordForm
+        title="Regras de aprovação"
+        submitLabel="Salvar regras"
+        action={saveAssessmentRules.bind(null, year.id)}
+        defaultValues={{
+          passingAverage: Number(year.passingAverage),
+          minimumAttendance: year.minimumAttendance,
+          examPassingAverage: Number(year.examPassingAverage),
+        }}
+        fields={[
+          { name: "passingAverage", label: "Média mínima (0 a 10)", type: "number" },
+          { name: "minimumAttendance", label: "Frequência mínima (%)", type: "number" },
+          { name: "examPassingAverage", label: "Média mínima após o exame", type: "number" },
+        ]}
       />
 
       <h2 className="font-semibold">Feriados, recessos e dias extras</h2>

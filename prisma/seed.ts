@@ -114,7 +114,11 @@ async function seedSchool(db: PrismaClient, tenantId: string) {
     skipDuplicates: true,
   });
 
-  const email = "docente@demo.test";
+  const email = "professor@demo.test";
+  await db.teacher.updateMany({
+    where: { tenantId, email: "docente@demo.test" },
+    data: { email },
+  });
   const teacher =
     (await db.teacher.findFirst({ where: { tenantId, email } })) ??
     (await db.teacher.create({ data: { tenantId, email, name: "Docente Demonstração" } }));
@@ -177,6 +181,7 @@ async function seedClass(
   }
 
   const admin = await db.user.findUniqueOrThrow({ where: { email: "admin@demo.test" } });
+  /* O professor entra com o e-mail do cadastro. */
   const students = await db.student.findMany({
     where: { schoolId, code: { startsWith: "DEMO" }, enrollments: { none: {} } },
   });
