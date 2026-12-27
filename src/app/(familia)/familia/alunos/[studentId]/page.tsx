@@ -74,7 +74,7 @@ export default async function Page({ params }: PageProps<"/familia/alunos/[stude
           <ul className="grid gap-2 text-sm">
             {invoices.map((invoice) => (
               <li key={invoice.id}>
-                <strong>{date.format(invoice.dueDate)}</strong> · R
+                <strong>{date.format(invoice.dueDate)}</strong> · {"R$ "}
                 {invoice.amount.replace(".", ",")} · {invoice.paid ? "paga" : "em aberto"}
                 {invoice.charge && (
                   <span className="block break-all text-muted-foreground">

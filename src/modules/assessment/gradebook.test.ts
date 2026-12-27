@@ -24,6 +24,8 @@ import {
 } from "./service";
 import { addOccurrence, getDashboard, listOccurrences, saveSlot } from "../pedagogy/service";
 import { issueDocument, processBatch } from "../documents/service";
+import { isValidNis } from "@/lib/fields";
+import { getAttendanceReport, getVacancies } from "../reports/service";
 import { sign } from "../finance/provider";
 import {
   createContract,
@@ -394,5 +396,21 @@ describe("financeiro", () => {
     const overdue = await listOverdue(adminA, "2027-03-25");
     /* 900 + 18 de multa + 900 × 1% × 15/30 = 922,50. */
     expect(overdue.map((item) => item.total)).toEqual(["922.50"]);
+  });
+});
+
+describe("rede pública", () => {
+  it("soma as vagas e lista a frequência do mês de quem tem NIS", async () => {
+    const { studentId } = await admin.enrollment.findUniqueOrThrow({
+      where: { id: enrollments[0] },
+    });
+    await admin.student.update({ where: { id: studentId }, data: { nis: "12345678900" } });
+    const [school] = await getVacancies(adminA, 2027);
+    expect(school!.free).toBe(school!.capacity - school!.enrolled);
+    const { rows } = await getAttendanceReport(adminA, "2027-02");
+    expect(rows.map((row) => [row.nis, row.minimum])).toEqual([["12345678900", 75]]);
+    await expect(getAttendanceReport(teacher, "2027-02")).rejects.toThrow("perfil");
+    expect(isValidNis("123.45678.90-0")).toBe(true);
+    expect(isValidNis("12345678901")).toBe(false);
   });
 });

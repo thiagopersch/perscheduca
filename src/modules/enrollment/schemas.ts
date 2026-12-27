@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isoDate, name, optionalCpf, optionalEmail, optionalText } from "@/lib/fields";
+import { isoDate, name, optionalCpf, optionalEmail, optionalNis, optionalText } from "@/lib/fields";
 
 export const RELATIONSHIPS = {
   MOTHER: "Mãe",
@@ -22,6 +22,8 @@ export const studentSchema = z.object({
   birthDate,
   cpf: optionalCpf,
   code: optionalText,
+  /* Só para o relatório de frequência do Bolsa Família. */
+  nis: optionalNis,
   /* Dá ao próprio aluno o acesso ao portal. */
   email: optionalEmail,
 });

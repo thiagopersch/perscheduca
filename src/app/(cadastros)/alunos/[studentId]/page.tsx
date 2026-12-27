@@ -109,6 +109,7 @@ export default async function Page({ params }: PageProps<"/alunos/[studentId]">)
           cpf: student.cpf ?? "",
           code: student.code ?? "",
           email: student.email ?? "",
+          nis: student.nis ?? "",
         }}
       />
     </>

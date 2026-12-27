@@ -46,3 +46,20 @@ export const optionalCpf = z
   .default("")
   .refine((value) => !value || isValidCpf(value), "CPF inválido.")
   .transform((value) => value.replace(/\D/g, "") || null);
+
+/* NIS/PIS: 11 dígitos, o último conferido pelos pesos abaixo. */
+export function isValidNis(value: string): boolean {
+  const digits = value.replace(/\D/g, "");
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
+  const weights = [3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
+  const sum = weights.reduce((total, weight, index) => total + weight * Number(digits[index]), 0);
+  const check = 11 - (sum % 11);
+  return (check > 9 ? 0 : check) === Number(digits[10]);
+}
+
+export const optionalNis = z
+  .string()
+  .trim()
+  .default("")
+  .refine((value) => !value || isValidNis(value), "NIS inválido.")
+  .transform((value) => value.replace(/\D/g, "") || null);

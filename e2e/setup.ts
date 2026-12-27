@@ -36,6 +36,7 @@ async function main() {
   }
   await createUser("admin", "NETWORK_ADMIN");
   await createUser("docente", "TEACHER");
+  await createUser("familia", "FAMILY");
 
   const course = await db.course.create({ data: { tenantId, name: "Fundamental" } });
   const grade = await db.gradeLevel.create({
@@ -84,8 +85,14 @@ async function main() {
   await db.teachingAssignment.create({
     data: { tenantId, classGroupId: group.id, subjectId: subject.id, teacherId: teacher.id },
   });
-  await db.student.create({
+  const student = await db.student.create({
     data: { tenantId, schoolId: school.id, name: "Aluno E2E", birthDate: day("2019-03-01") },
+  });
+  const guardian = await db.guardian.create({
+    data: { tenantId, name: "Responsável E2E", email: email("familia") },
+  });
+  await db.studentGuardian.create({
+    data: { tenantId, studentId: student.id, guardianId: guardian.id, relationship: "MOTHER" },
   });
   await db.$disconnect();
   process.stdout.write(group.id);

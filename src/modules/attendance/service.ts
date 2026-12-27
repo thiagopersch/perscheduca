@@ -113,9 +113,16 @@ export async function saveRoll(actor: Actor, input: unknown) {
 }
 
 /* Aulas dadas e presenças de cada matrícula no ano. */
-export async function countAttendance(tx: TenantTransaction, enrollmentIds: string[]) {
+export async function countAttendance(
+  tx: TenantTransaction,
+  enrollmentIds: string[],
+  range?: { from: Date; to: Date },
+) {
   const records = await tx.attendanceRecord.findMany({
-    where: { enrollmentId: { in: enrollmentIds } },
+    where: {
+      enrollmentId: { in: enrollmentIds },
+      ...(range && { lesson: { date: { gte: range.from, lte: range.to } } }),
+    },
     select: { enrollmentId: true, present: true, lesson: { select: { periods: true } } },
   });
   const totals = new Map<string, { present: number; total: number }>();

@@ -193,11 +193,16 @@ Decisão: o diário fica atrasado 3 dias letivos depois da aula prevista na grad
 - Cancelar o contrato cancela o que ainda vai vencer. O atrasado continua devido.
 - Financeiro é visto pela administração da rede e pela direção. A secretaria não acessa. Na família, só o responsável vê valores.
 
-## Fase 8: rede pública
+## Fase 8: rede pública (parcial: falta o Educacenso)
 
-- [ ] Gestão de várias escolas, vagas e transferências
-- [ ] Exportação para o Educacenso
-- [ ] Relatório de frequência para o Bolsa Família
+- [x] Várias escolas: vagas por escola e turma e transferências do ano
+- [ ] Exportação do Educacenso: **aguardando o leiaute oficial do INEP** (decisão: não codificar sem ele)
+- [x] Relatório mensal de frequência do Bolsa Família, com CSV (NIS no cadastro do aluno)
+
+### A confirmar
+
+- Mínimos usados no relatório: 60% aos 4 e 5 anos e 75% dos 6 aos 18 (Lei 14.601/2023). Confira com quem faz o envio no Sistema Presença.
+- O relatório não envia nada ao governo: o lançamento no sistema oficial continua manual.
 
 ## Fase 9: diferenciais (só com cliente pedindo)
 
@@ -223,3 +228,23 @@ Cada fase termina com testes, lint, tipos, build, PROGRESSO.md atualizado e comm
 7. **Fase 9:** nada sem um cliente pedindo, como diz o plano.
 
 Depende de algo de fora: conta no provedor de pagamento (Fase 7), conta oficial do WhatsApp (Fase 6), leiaute do INEP (Fase 8) e um servidor de hospedagem (Fase 4 em diante, para o backup real).
+
+## Situação em 27/12/2026
+
+As fases 3 a 8 foram implementadas. `npm run test:e2e` percorre matrícula, chamada, nota, fechamento, boletim, lote pela fila, comunicado, telas da gestão e do professor e o portal da família.
+
+### O que falta, e depende de algo de fora
+
+- Leiaute oficial do Educacenso (INEP).
+- Conta no provedor de pagamento e um extrato real para conferir a conciliação.
+- Conta oficial do WhatsApp.
+- Servidor de hospedagem, para o backup sair da máquina.
+
+### O que falta conferir
+
+- O CI nunca rodou: o repositório não tem remoto.
+- Envio de push em aparelho real e abertura da chamada totalmente sem conexão.
+- Tempo de uma chamada com 35 alunos no celular.
+- Textos e campos do boletim, do histórico e da declaração, com a escola.
+- Tabela de notas por conceito, se alguma série usar.
+- O servidor de desenvolvimento mostra um aviso de descontinuação do `pg` (consultas simultâneas na mesma conexão), que precisa ser resolvido antes do `pg` 9.

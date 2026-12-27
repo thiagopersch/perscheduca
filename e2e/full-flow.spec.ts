@@ -22,7 +22,7 @@ async function signIn(page: Page, name: string) {
   await page.getByLabel("E-mail").fill(email(name));
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await page.waitForURL(/\/(gestao|professor)$/);
+  await page.waitForURL(/\/(gestao|professor|familia)$/);
 }
 
 test("um bimestre completo", async ({ page }) => {
@@ -78,5 +78,61 @@ test("um bimestre completo", async ({ page }) => {
     const link = page.getByRole("link", { name: "Boletim (PDF)" });
     const response = await page.request.get((await link.getAttribute("href"))!);
     expect(response.headers()["content-type"]).toBe("application/pdf");
+  });
+
+  /* Cada tela abre com o seu título, sem cair na página de erro. */
+  async function opens(path: string, title: RegExp) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  }
+
+  await test.step("lote pela fila e comunicado", async () => {
+    await page.goto(`/turmas/${classId}`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Gerar boletins da turma" }).click();
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByRole("link", { name: "Baixar boletins" })).toBeVisible({
+        timeout: 2_000,
+      });
+    }).toPass({ timeout: 60_000 });
+    const href = await page.getByRole("link", { name: "Baixar boletins" }).getAttribute("href");
+    expect((await page.request.get(href!)).headers()["content-type"]).toBe("application/pdf");
+
+    await page.goto("/gestao/comunicados");
+    await page.waitForLoadState("networkidle");
+    await page.getByLabel("Para quem").selectOption({ index: 1 });
+    await page.getByLabel("Título").fill("Reunião de pais");
+    await page.getByLabel("Mensagem").fill("Sexta-feira às 18h.");
+    await page.getByRole("button", { name: "Publicar", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Publicar" }).click();
+    await expect(page.getByText("Comunicado publicado.")).toBeVisible();
+  });
+
+  await test.step("telas da gestão", async () => {
+    await opens("/gestao", /Hoje/);
+    await opens(`/turmas/${classId}/horarios`, /Horários/);
+    await opens("/turmas/rematriculas", /rematrícula/);
+    await opens("/turmas/vagas?ano=2027", /Vagas/);
+    await opens("/turmas/bolsa-familia?mes=2027-02", /Bolsa Família/);
+    await opens("/gestao/financeiro", /Financeiro/);
+  });
+
+  await test.step("telas do professor", async () => {
+    await signIn(page, "docente");
+    await page.getByRole("link", { name: "Planejamento" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: /Planejamento/ })).toBeVisible();
+    await page.goto("/professor");
+    await page.getByRole("link", { name: "Ocorrências" }).click();
+    await page.getByRole("link", { name: "Aluno E2E" }).click();
+    await expect(page.getByRole("button", { name: "Registrar" })).toBeVisible();
+  });
+
+  await test.step("família", async () => {
+    await signIn(page, "familia");
+    await page.getByRole("button", { name: "Confirmar leitura" }).click();
+    await expect(page.getByText("Leitura confirmada.").first()).toBeVisible();
+    await page.getByRole("link", { name: "Boletim e recados" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Aluno E2E" })).toBeVisible();
   });
 });

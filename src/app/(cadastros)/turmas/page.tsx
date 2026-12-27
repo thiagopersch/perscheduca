@@ -21,9 +21,17 @@ export default async function Page() {
   return (
     <>
       <h1 className="text-xl font-semibold">Turmas</h1>
-      <Link className="inline-flex min-h-11 items-center underline" href="/turmas/rematriculas">
-        Pedidos de rematrícula
-      </Link>
+      <p className="flex flex-wrap gap-x-4">
+        <Link className="inline-flex min-h-11 items-center underline" href="/turmas/rematriculas">
+          Pedidos de rematrícula
+        </Link>
+        <Link className="inline-flex min-h-11 items-center underline" href="/turmas/vagas">
+          Vagas e transferências
+        </Link>
+        <Link className="inline-flex min-h-11 items-center underline" href="/turmas/bolsa-familia">
+          Frequência Bolsa Família
+        </Link>
+      </p>
       <ItemList
         items={groups.map((group) => ({
           id: group.id,

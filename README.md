@@ -58,7 +58,21 @@ O administrador recebe um convite por e-mail.
 npm run format:check && npm run lint && npm run typecheck && npm test && npm run build
 ```
 
-Os testes usam o banco `persch_test`, então o PostgreSQL precisa estar no ar.
+Os testes usam o banco `persch_test`, então o PostgreSQL e o armazenamento precisam estar no ar.
+
+O teste ponta a ponta usa o Google Chrome instalado e cria uma rede fictícia no banco local:
+
+```bash
+npm run test:e2e
+```
+
+## Backup
+
+O serviço `backup` do Docker Compose grava um `pg_dump` por dia em `./backups` e mantém 14 dias. Para conferir se um backup restaura:
+
+```bash
+sh scripts/test-restore.sh
+```
 
 ## Banco de dados e isolamento
 

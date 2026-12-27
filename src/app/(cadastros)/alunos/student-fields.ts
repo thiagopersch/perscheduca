@@ -15,6 +15,7 @@ export async function studentFields(actor: Actor): Promise<FieldConfig[]> {
     { name: "birthDate", label: "Data de nascimento", type: "date" },
     { name: "cpf", label: "CPF (opcional)" },
     { name: "code", label: "Código interno (opcional)" },
+    { name: "nis", label: "NIS (opcional, Bolsa Família)" },
     { name: "email", label: "E-mail do aluno (opcional, para acesso ao portal)", type: "email" },
   ];
 }
