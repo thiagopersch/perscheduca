@@ -27,7 +27,7 @@ export async function getCatalog(actor: Actor) {
 }
 
 export async function createCourse(actor: Actor, input: unknown) {
-  authorize(actor, "school.configure");
+  authorize(actor, "catalog.manage");
   const data = courseSchema.parse(input);
   await withTenant(actor.tenantId, async (tx) => {
     const course = await tx.course.create({ data: { ...data, tenantId: actor.tenantId } });
@@ -36,7 +36,7 @@ export async function createCourse(actor: Actor, input: unknown) {
 }
 
 export async function createGradeLevel(actor: Actor, input: unknown) {
-  authorize(actor, "school.configure");
+  authorize(actor, "catalog.manage");
   const data = gradeLevelSchema.parse(input);
   await withTenant(actor.tenantId, async (tx) => {
     const grade = await tx.gradeLevel.create({ data: { ...data, tenantId: actor.tenantId } });
@@ -45,7 +45,7 @@ export async function createGradeLevel(actor: Actor, input: unknown) {
 }
 
 export async function createSubject(actor: Actor, input: unknown) {
-  authorize(actor, "school.configure");
+  authorize(actor, "catalog.manage");
   const data = subjectSchema.parse(input);
   await withTenant(actor.tenantId, async (tx) => {
     const subject = await tx.subject.create({ data: { ...data, tenantId: actor.tenantId } });

@@ -72,7 +72,7 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 
 ### A confirmar
 
-- [ ] A direção de uma escola pode criar cursos, séries e disciplinas, que valem para a rede toda? Hoje: pode.
+- [x] Só o admin da rede cria cursos, séries e disciplinas (confirmado em 26/12/2026). A direção consulta e monta a matriz da sua escola.
 - [ ] Na importação, mesmo nome e nascimento na mesma escola conta como aluno repetido. Está certo?
 - [ ] Um CPF de responsável já cadastrado é reaproveitado em qualquer escola da rede, e os dados digitados são ignorados. Está certo?
 

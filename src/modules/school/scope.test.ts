@@ -119,11 +119,19 @@ describe("escolas e calendário", () => {
 });
 
 describe("currículo e professores", () => {
+  it("só o admin cria cursos, séries e disciplinas", async () => {
+    await expect(createCourse(managerOne, { name: "Médio" })).rejects.toMatchObject(FORBIDDEN);
+    await expect(createSubject(managerOne, { name: "Artes" })).rejects.toMatchObject(FORBIDDEN);
+    await expect(
+      createGradeLevel(managerOne, { courseId: randomUUID(), name: "1º ano", position: "1" }),
+    ).rejects.toMatchObject(FORBIDDEN);
+  });
+
   it("monta a matriz da própria escola e não a da outra", async () => {
     await createCourse(adminA, { name: "Fundamental" });
     const course = await admin.course.findFirstOrThrow({ where: { tenantId: adminA.tenantId } });
-    await createGradeLevel(managerOne, { courseId: course.id, name: "1º ano", position: "1" });
-    await createSubject(managerOne, { name: "Matemática" });
+    await createGradeLevel(adminA, { courseId: course.id, name: "1º ano", position: "1" });
+    await createSubject(adminA, { name: "Matemática" });
     const grade = await admin.gradeLevel.findFirstOrThrow({ where: { courseId: course.id } });
     const subject = await admin.subject.findFirstOrThrow({ where: { tenantId: adminA.tenantId } });
     const year = await createAcademicYear(managerOne, schoolOne, {
