@@ -3,7 +3,11 @@ import { Role } from "@/generated/prisma/enums";
 
 export const MIN_PASSWORD_LENGTH = 12;
 
-const email = z.string().trim().toLowerCase().pipe(z.email("Informe um e-mail válido."));
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email("Informe um e-mail válido."));
 
 export const passwordSchema = z
   .string()
@@ -11,11 +15,11 @@ export const passwordSchema = z
   .max(128, "Use no máximo 128 caracteres.");
 
 export const loginSchema = z.object({
-  email,
+  email: emailSchema,
   password: z.string().min(1, "Informe a senha."),
 });
 
-export const recoverSchema = z.object({ email });
+export const recoverSchema = z.object({ email: emailSchema });
 
 export const resetSchema = z
   .object({ password: passwordSchema, confirmation: z.string() })
@@ -26,7 +30,7 @@ export const resetSchema = z
 
 export const inviteSchema = z
   .object({
-    email,
+    email: emailSchema,
     role: z.enum(Role, "Escolha um perfil."),
     schoolIds: z.array(z.uuid()).default([]),
   })

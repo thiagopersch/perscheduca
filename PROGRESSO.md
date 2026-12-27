@@ -274,3 +274,13 @@ As fases 3 a 8 foram implementadas. `npm run test:e2e` percorre matrícula, cham
 `npm run build && npm start`, e em outro terminal `E2E_OFFLINE=1 npx playwright test offline`.
 O erro "destination stream errored" do servidor de desenvolvimento aparece quando o navegador troca de
 página enquanto a anterior ainda chega (causa provável); nenhum teste falha por causa dele.
+
+## Publicação (28/12/2026)
+
+- [x] No banco vazio, o build cria o primeiro administrador (`ADMIN_*` no ambiente); `npm run db:seed` faz o mesmo à mão
+- [x] `npm run build` aplica as migrations pendentes (`scripts/prepare-database.mjs`); pré-visualizações não mexem no banco
+- [x] Node fixado em 24 e roteiro da Vercel em `DEPLOY_VERCEL.md` (ainda não testado em publicação real)
+
+Pendente: na Vercel, a fila dos boletins em lote e dos avisos não tem servidor ligado para rodar.
+
+- [x] Aplicação no Docker com recarga automática (`npm run docker:dev`); o service worker não guarda mais os arquivos do app em desenvolvimento

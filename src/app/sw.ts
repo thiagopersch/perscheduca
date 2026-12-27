@@ -9,6 +9,12 @@ declare global {
 }
 declare const self: ServiceWorkerGlobalScope;
 
+/* Em desenvolvimento os arquivos mudam sem mudar de nome: o cache serviria código velho. */
+const isDevelopment = process.env.NODE_ENV === "development";
+if (isDevelopment) {
+  self.addEventListener("activate", (event) => event.waitUntil(caches.delete("static")));
+}
+
 /*
  * Guarda só o necessário para a chamada sem conexão: os arquivos do app e as
  * telas do professor. Nenhuma outra tela nem API fica no aparelho.
@@ -24,7 +30,8 @@ const serwist = new Serwist({
       handler: new NetworkFirst({ cacheName: "pages", networkTimeoutSeconds: 4 }),
     },
     {
-      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/_next/static/"),
+      matcher: ({ sameOrigin, url }) =>
+        !isDevelopment && sameOrigin && url.pathname.startsWith("/_next/static/"),
       handler: new CacheFirst({
         cacheName: "static",
         plugins: [new ExpirationPlugin({ maxEntries: 200 })],

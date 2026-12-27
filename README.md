@@ -4,6 +4,7 @@ Sistema de gestão escolar (Next.js, PostgreSQL, Prisma, Better Auth).
 
 - Plano: [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md)
 - Andamento: [`PROGRESSO.md`](PROGRESSO.md)
+- Publicação (Neon + Vercel): [`DEPLOY_VERCEL.md`](DEPLOY_VERCEL.md)
 
 ## Rodar localmente
 
@@ -28,10 +29,16 @@ npm install
 npm run db:deploy
 ```
 
-5. Opcional: escola de demonstração e um usuário por perfil (`admin@`, `direcao@`, `secretaria@`, `professor@` e `familia@demo.test`, com a senha de `SEED_PASSWORD`):
+5. Crie o seu administrador, com `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env`. Em um banco vazio, `npm run build` já faz isso sozinho.
 
 ```bash
 npm run db:seed
+```
+
+Opcional, só em banco local: escola de demonstração e um usuário por perfil (`admin@`, `direcao@`, `secretaria@`, `professor@` e `familia@demo.test`, com a senha de `SEED_PASSWORD`):
+
+```bash
+npm run db:seed:demo
 ```
 
 Para testar a importação, envie `exemplos/alunos-500.csv` em **Alunos → Importar planilha**.
@@ -44,7 +51,17 @@ npm run dev
 
 Os e-mails de teste chegam em http://localhost:8025.
 
-## Criar uma rede
+## Rodar tudo no Docker (desenvolvimento)
+
+Com o `.env` pronto, um comando sobe o banco, o e-mail, o armazenamento e a aplicação em http://localhost:3000:
+
+```bash
+npm run docker:dev
+```
+
+As mudanças em `src/` e `public/` aparecem no navegador sem recarregar. Mudança em `prisma/`, `scripts/` ou `next.config.ts` reinicia o contêiner, e em `package.json` reconstrói a imagem. Use este modo **ou** `npm run dev`, não os dois: ambos usam a porta 3000. Para parar, `Ctrl+C`.
+
+## Criar outra rede
 
 ```bash
 npm run tenant:create -- "Nome da rede" admin@escola.com.br
@@ -53,6 +70,8 @@ npm run tenant:create -- "Nome da rede" admin@escola.com.br
 O administrador recebe um convite por e-mail.
 
 ## Verificações
+
+`npm run build` aplica as migrations pendentes no banco de `MIGRATION_DATABASE_URL` antes de compilar e, se o banco estiver vazio, cria o primeiro administrador.
 
 ```bash
 npm run format:check && npm run lint && npm run typecheck && npm test && npm run build

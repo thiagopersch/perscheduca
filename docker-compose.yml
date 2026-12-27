@@ -19,6 +19,52 @@ services:
       timeout: 3s
       retries: 20
 
+  # Aplicação em modo de desenvolvimento, só com o perfil "app": npm run docker:dev
+  app:
+    profiles: [app]
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    env_file: .env
+    # Dentro do Docker, os serviços são chamados pelo nome, não por localhost.
+    environment:
+      DATABASE_URL: postgresql://persch_app:${DB_APP_PASSWORD}@postgres:5432/persch
+      MIGRATION_DATABASE_URL: postgresql://persch_owner:${DB_OWNER_PASSWORD}@postgres:5432/persch
+      SMTP_URL: smtp://mail:1025
+      # O mesmo endereço precisa valer no contêiner e no navegador (download por URL assinada).
+      S3_ENDPOINT: http://s3.localhost:8333
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      storage:
+        condition: service_started
+      mail:
+        condition: service_started
+    develop:
+      watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+          ignore: [generated/]
+        - action: sync
+          path: ./public
+          target: /app/public
+        - action: sync+restart
+          path: ./prisma
+          target: /app/prisma
+        - action: sync+restart
+          path: ./scripts
+          target: /app/scripts
+        - action: sync+restart
+          path: ./next.config.ts
+          target: /app/next.config.ts
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
+
   storage:
     image: chrislusf/seaweedfs:4.59
     command: ["mini", "-dir=/data", "-admin.ui=false"]
@@ -30,6 +76,9 @@ services:
       - "127.0.0.1:8333:8333"
     volumes:
       - storage-data:/data
+    networks:
+      default:
+        aliases: [s3.localhost]
 
   # Backup diário do banco em ./backups, mantendo os últimos 14 dias.
   backup:
