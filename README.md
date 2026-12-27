@@ -28,11 +28,13 @@ npm install
 npm run db:deploy
 ```
 
-5. Opcional: usuários de demonstração (`admin@`, `direcao@`, `secretaria@`, `professor@` e `familia@demo.test`, com a senha de `SEED_PASSWORD`):
+5. Opcional: escola de demonstração e um usuário por perfil (`admin@`, `direcao@`, `secretaria@`, `professor@` e `familia@demo.test`, com a senha de `SEED_PASSWORD`):
 
 ```bash
 npm run db:seed
 ```
+
+Para testar a importação, envie `exemplos/alunos-500.csv` em **Alunos → Importar planilha**.
 
 6. Inicie a aplicação em http://localhost:3000:
 

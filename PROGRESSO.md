@@ -2,7 +2,7 @@
 
 Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 
-## Fase 0: fundação (concluída, aguardando revisão)
+## Fase 0: fundação (concluída)
 
 - [x] Projeto Next.js, lint, formatação, CI
 - [x] Docker Compose: PostgreSQL e armazenamento de arquivos
@@ -35,25 +35,51 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 - [ ] Quem pode convidar usuários? Hoje: só o admin da rede.
 - [x] Direção, coordenação e secretaria atuam só nas suas escolas (confirmado em 26/12/2026).
 
-### Regra confirmada: escopo por escola (aplicar na Fase 1)
+### Regra confirmada: escopo por escola (aplicada na Fase 1)
 
 - Direção, coordenação e secretaria só leem e gravam dados das escolas às quais estão vinculadas. Uma pessoa pode ter mais de uma escola.
 - O admin da rede continua vendo todas. Professor e família continuam limitados pelo que é deles (seção 5 do plano).
 - O vínculo e o convite desses perfis passam a indicar as escolas. Sem escola vinculada, não há acesso.
 - O RLS separa redes, não escolas: o filtro por escola fica no `service.ts`, com teste provando que uma escola não acessa a outra.
 
-## Fase 1: cadastros
+## Fase 1: cadastros (concluída, aguardando revisão)
 
-- [ ] Escola, ano letivo, períodos e calendário
-- [ ] Cursos, séries, disciplinas e matriz curricular
-- [ ] Alunos e responsáveis
-- [ ] Professores e atribuição de aulas
-- [ ] Importação de CSV/XLSX com pré-visualização e erros por linha
-- [ ] Seed com uma escola de demonstração
+- [x] Escola, ano letivo, períodos e calendário
+- [x] Cursos, séries, disciplinas e matriz curricular
+- [x] Alunos e responsáveis
+- [x] Professores e disciplinas que lecionam
+- [x] Importação de CSV/XLSX com pré-visualização e erros por linha
+- [x] Seed com uma escola de demonstração
+
+**Critério de pronto:** atendido com `exemplos/alunos-500.csv` (500 alunos fictícios), em teste automatizado e no navegador.
+
+### Decisões tomadas
+
+- A atribuição de aulas passou para a Fase 2, porque depende de turmas.
+- Cursos, séries e disciplinas valem para a rede; a matriz é por escola e ano letivo.
+- O aluno é cadastrado em uma escola, mesmo antes da matrícula.
+- Dia letivo: segunda a sexta dentro de um período, menos feriados e recessos, mais dias extras.
+- Só o admin da rede cria escolas. A direção edita as dela.
+- A importação é tudo ou nada: com qualquer linha com erro, nada é gravado.
+- A validação dos formulários de cadastro acontece no servidor.
+
+### Ressalvas
+
+- Não há edição nem exclusão de curso, série e disciplina, nem exclusão de escola, aluno ou professor.
+- Um novo convite acrescenta escolas a quem já tem o perfil, mas não há tela para retirar uma escola.
+- A importação cobre alunos e responsáveis, não professores. Limite de 2.000 linhas e 900 KB.
+- Professor ainda não é ligado ao usuário que faz login. Isso é necessário até a Fase 3.
+
+### A confirmar
+
+- [ ] A direção de uma escola pode criar cursos, séries e disciplinas, que valem para a rede toda? Hoje: pode.
+- [ ] Na importação, mesmo nome e nascimento na mesma escola conta como aluno repetido. Está certo?
+- [ ] Um CPF de responsável já cadastrado é reaproveitado em qualquer escola da rede, e os dados digitados são ignorados. Está certo?
 
 ## Fase 2: matrícula
 
 - [ ] Turmas, com capacidade
+- [ ] Atribuição de aulas aos professores (vinda da Fase 1)
 - [ ] Matrícula, enturmação em lote, transferência e cancelamento
 - [ ] Busca global por aluno
 
