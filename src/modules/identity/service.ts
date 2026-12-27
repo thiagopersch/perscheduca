@@ -1,0 +1,265 @@
+import "server-only";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import type { Role } from "@/generated/prisma/enums";
+import { recordAudit } from "@/lib/audit";
+import { sendInvitationEmail } from "@/lib/email";
+import { env } from "@/lib/env";
+import { DomainError } from "@/lib/errors";
+import { describeError, logger } from "@/lib/logger";
+import { withTenant, type TenantTransaction } from "@/lib/tenant";
+import { can, ROLE_LABELS, type Permission } from "./permissions";
+import * as repository from "./repository";
+import { invitationIdSchema, inviteSchema, membershipIdSchema, newAccountSchema } from "./schemas";
+
+const INVITATION_DAYS = 7;
+
+export type Actor = {
+  userId: string;
+  membershipId: string;
+  tenantId: string;
+  tenantName: string;
+  role: Role;
+};
+
+export function authorize(actor: Actor, permission: Permission): void {
+  if (!can(actor.role, permission)) {
+    throw new DomainError("forbidden", "Seu perfil não permite esta ação.");
+  }
+}
+
+/* A rede ativa vem do vínculo guardado na sessão, nunca do navegador. */
+export async function resolveAccess(userId: string, activeMembershipId: string | null | undefined) {
+  const memberships = await repository.listMemberships(userId);
+  const chosen =
+    memberships.find((item) => item.id === activeMembershipId) ??
+    (memberships.length === 1 ? memberships[0] : undefined);
+  const actor: Actor | null = chosen
+    ? {
+        userId,
+        membershipId: chosen.id,
+        tenantId: chosen.tenantId,
+        tenantName: chosen.tenantName,
+        role: chosen.role,
+      }
+    : null;
+  return { memberships, actor };
+}
+
+export async function selectMembership(userId: string, sessionId: string, input: unknown) {
+  const { membershipId } = membershipIdSchema.parse(input);
+  const memberships = await repository.listMemberships(userId);
+  if (!memberships.some((item) => item.id === membershipId)) {
+    throw new DomainError("forbidden", "Você não tem acesso a esta rede.");
+  }
+  await repository.setActiveMembership(userId, sessionId, membershipId);
+}
+
+function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+async function issueInvitation(
+  tx: TenantTransaction,
+  data: { tenantId: string; email: string; role: Role; invitedById: string | null },
+) {
+  const { tenantId, email, role, invitedById } = data;
+  const member = await tx.membership.findFirst({ where: { tenantId, role, user: { email } } });
+  if (member) {
+    throw new DomainError("already_member", "Esta pessoa já tem este perfil na rede.");
+  }
+  /* Um convite novo invalida os anteriores para o mesmo e-mail e perfil. */
+  await tx.invitation.updateMany({
+    where: { email, role, acceptedAt: null, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
+  const token = randomBytes(32).toString("base64url");
+  const invitation = await tx.invitation.create({
+    data: {
+      tenantId,
+      email,
+      role,
+      invitedById,
+      tokenHash: hashToken(token),
+      expiresAt: new Date(Date.now() + INVITATION_DAYS * 24 * 60 * 60 * 1000),
+    },
+  });
+  await recordAudit(tx, {
+    tenantId,
+    actorUserId: invitedById,
+    action: "invitation.created",
+    entity: "Invitation",
+    entityId: invitation.id,
+    metadata: { role },
+  });
+  const tenant = await tx.tenant.findUniqueOrThrow({ where: { id: tenantId } });
+  return { invitation, token, tenantName: tenant.name };
+}
+
+async function deliver(issued: Awaited<ReturnType<typeof issueInvitation>>) {
+  const { invitation, token, tenantName } = issued;
+  try {
+    await sendInvitationEmail({
+      to: invitation.email,
+      tenantName,
+      roleLabel: ROLE_LABELS[invitation.role],
+      url: new URL(`/convite/${token}`, env().BETTER_AUTH_URL).toString(),
+      days: INVITATION_DAYS,
+    });
+    return true;
+  } catch (error) {
+    logger.error("invitation.email_failed", {
+      entityId: invitation.id,
+      ...describeError(error),
+    });
+    return false;
+  }
+}
+
+export async function createInvitation(actor: Actor, input: unknown) {
+  authorize(actor, "invitations.manage");
+  const { email, role } = inviteSchema.parse(input);
+  const issued = await withTenant(actor.tenantId, (tx) =>
+    issueInvitation(tx, { tenantId: actor.tenantId, email, role, invitedById: actor.userId }),
+  );
+  return { id: issued.invitation.id, emailSent: await deliver(issued) };
+}
+
+/* Usado apenas pela tarefa administrativa que cria uma rede. */
+export async function inviteFirstAdmin(tenantId: string, rawEmail: string) {
+  const { email, role } = inviteSchema.parse({ email: rawEmail, role: "NETWORK_ADMIN" });
+  const issued = await withTenant(tenantId, (tx) =>
+    issueInvitation(tx, { tenantId, email, role, invitedById: null }),
+  );
+  return { token: issued.token, emailSent: await deliver(issued) };
+}
+
+export async function listOpenInvitations(actor: Actor) {
+  authorize(actor, "invitations.manage");
+  const invitations = await withTenant(actor.tenantId, (tx) =>
+    tx.invitation.findMany({
+      where: { acceptedAt: null, revokedAt: null },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, email: true, role: true, expiresAt: true },
+    }),
+  );
+  return invitations.map((item) => ({ ...item, expired: item.expiresAt <= new Date() }));
+}
+
+export async function revokeInvitation(actor: Actor, input: unknown) {
+  authorize(actor, "invitations.manage");
+  const { id } = invitationIdSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    const { count } = await tx.invitation.updateMany({
+      where: { id, acceptedAt: null, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (count !== 1) {
+      throw new DomainError("not_found", "Convite não encontrado. Atualize a página.");
+    }
+    await recordAudit(tx, {
+      tenantId: actor.tenantId,
+      actorUserId: actor.userId,
+      action: "invitation.revoked",
+      entity: "Invitation",
+      entityId: id,
+    });
+  });
+}
+
+function invalidInvitation() {
+  return new DomainError(
+    "invitation_invalid",
+    "Este convite não é mais válido. Peça um novo à sua escola.",
+  );
+}
+
+export async function findInvitation(token: string) {
+  const tokenHash = hashToken(token);
+  const tenantId = await repository.findInvitationTenant(tokenHash);
+  if (!tenantId) return null;
+  const found = await withTenant(tenantId, async (tx) => ({
+    invitation: await tx.invitation.findUnique({ where: { tokenHash } }),
+    tenant: await tx.tenant.findUniqueOrThrow({ where: { id: tenantId } }),
+  }));
+  const { invitation, tenant } = found;
+  if (!invitation || invitation.acceptedAt || invitation.revokedAt) return null;
+  if (invitation.expiresAt <= new Date()) return null;
+  const user = await repository.findUserByEmail(invitation.email);
+  return {
+    id: invitation.id,
+    tenantId,
+    tenantName: tenant.name,
+    email: invitation.email,
+    role: invitation.role,
+    existingUserId: user?.id ?? null,
+  };
+}
+
+export async function acceptInvitation(
+  token: string,
+  input: unknown,
+  currentUserId: string | null,
+) {
+  const pending = await findInvitation(token);
+  if (!pending) throw invalidInvitation();
+
+  const { existingUserId, tenantId, role, email } = pending;
+  if (existingUserId && existingUserId !== currentUserId) {
+    throw new DomainError("login_required", "Entre com a sua conta para aceitar o convite.");
+  }
+
+  let account: { name: string; passwordHash: string } | null = null;
+  if (!existingUserId) {
+    const data = newAccountSchema.parse(input);
+    account = { name: data.name, passwordHash: await hashPassword(data.password) };
+  }
+  const userId = existingUserId ?? randomUUID();
+
+  await withTenant(tenantId, async (tx) => {
+    /* A condição no próprio UPDATE impede que o convite seja usado duas vezes. */
+    const { count } = await tx.invitation.updateMany({
+      where: { id: pending.id, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+      data: { acceptedAt: new Date() },
+    });
+    if (count !== 1) throw invalidInvitation();
+
+    if (account) {
+      /* O e-mail é considerado confirmado: o link só chega por ele. */
+      await tx.user.create({
+        data: { id: userId, name: account.name, email, emailVerified: true },
+      });
+      await tx.account.create({
+        data: {
+          id: randomUUID(),
+          accountId: userId,
+          providerId: "credential",
+          userId,
+          password: account.passwordHash,
+        },
+      });
+    }
+    const membership = await tx.membership.upsert({
+      where: { userId_tenantId_role: { userId, tenantId, role } },
+      create: { userId, tenantId, role },
+      update: {},
+    });
+    await recordAudit(tx, {
+      tenantId,
+      actorUserId: userId,
+      action: "invitation.accepted",
+      entity: "Invitation",
+      entityId: pending.id,
+    });
+    await recordAudit(tx, {
+      tenantId,
+      actorUserId: userId,
+      action: "membership.created",
+      entity: "Membership",
+      entityId: membership.id,
+      metadata: { role },
+    });
+  });
+
+  return { email, createdAccount: account !== null };
+}

@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PerschEduca
 
-## Getting Started
+Sistema de gestão escolar (Next.js, PostgreSQL, Prisma, Better Auth).
 
-First, run the development server:
+- Plano: [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md)
+- Andamento: [`PROGRESSO.md`](PROGRESSO.md)
+
+## Rodar localmente
+
+Precisa de Node 24 e Docker.
+
+1. Copie `.env.example` para `.env` e troque os valores `troque-me`.
+2. Suba os serviços:
+
+```bash
+docker compose up -d --wait
+```
+
+3. Instale as dependências:
+
+```bash
+npm install
+```
+
+4. Crie as tabelas:
+
+```bash
+npm run db:deploy
+```
+
+5. Opcional: usuários de demonstração (`admin@`, `direcao@`, `secretaria@`, `professor@` e `familia@demo.test`, com a senha de `SEED_PASSWORD`):
+
+```bash
+npm run db:seed
+```
+
+6. Inicie a aplicação em http://localhost:3000:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Os e-mails de teste chegam em http://localhost:8025.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Criar uma rede
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run tenant:create -- "Nome da rede" admin@escola.com.br
+```
 
-## Learn More
+O administrador recebe um convite por e-mail.
 
-To learn more about Next.js, take a look at the following resources:
+## Verificações
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run format:check && npm run lint && npm run typecheck && npm test && npm run build
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Os testes usam o banco `persch_test`, então o PostgreSQL precisa estar no ar.
 
-## Deploy on Vercel
+## Banco de dados e isolamento
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- `persch_owner` é dono das tabelas e só roda migrations e tarefas administrativas.
+- `persch_app` é o usuário da aplicação. O Row Level Security vale para ele.
+- Dados de escola só por `withTenant()` (`src/lib/tenant.ts`).
+- Toda tabela nova com `tenant_id` precisa habilitar RLS e criar a política na própria migration.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Os usuários do banco são criados por `docker/postgres/init/01-roles.sh` só na primeira subida do volume.
