@@ -24,6 +24,16 @@ A resposta deve dizer que não há nada para commitar e que a branch está em di
 
 ## Passo 1: banco (Neon)
 
+> **Seu projeto no Neon já está preparado** (27/12/2026): projeto `perscheduca`, branch `production`,
+> região `us-east-2` (Ohio), usuário `persch_app` criado, migrations aplicadas e administrador criado.
+> Não repita os comandos deste passo. As duas URLs estão no arquivo `.env.neon`, na raiz do projeto
+> (fora do Git): copie `DATABASE_URL` e `MIGRATION_DATABASE_URL` para a Vercel. Lá, escolha a região
+> de funções `cle1` (Cleveland), a mais próxima do banco.
+>
+> `neon.ts` declara os serviços do Neon usados (só o Postgres). Não rode `neon env pull` sem
+> `--file .env.neon`: ele trocaria a `DATABASE_URL` do seu `.env` local pela do usuário dono do banco,
+> que ignora o isolamento entre redes.
+
 1. Entre em https://neon.com e clique em **New project**.
 2. Nome: `perscheduca`. PostgreSQL: **18**. Região: **São Paulo**, se houver.
 3. Abra o **SQL Editor**. Gere uma senha no seu terminal:
@@ -49,79 +59,19 @@ SELECT rolbypassrls FROM pg_roles WHERE rolname = 'persch_app';
 6. Clique em **Connect** e escolha o usuário `neondb_owner`. Copie o endereço duas vezes: uma com **Connection pooling** desligado e outra ligado (o ligado tem `-pooler` no nome do servidor).
 7. Monte as duas variáveis:
 
-| Variável                 | Como montar                                                                             |
-| ------------------------ | --------------------------------------------------------------------------------------- |
-| `MIGRATION_DATABASE_URL` | endereço **sem** pooling, como veio (`neondb_owner`)                                    |
-| `DATABASE_URL`           | endereço **com** pooling, trocando usuário e senha por `persch_app` e a senha do item 3 |
+| Variável                 | Valor                                                  | Obrigatória        |
+| ------------------------ | ------------------------------------------------------ | ------------------ |
+| `DATABASE_URL`           | passo 1                                                | sim                |
+| `MIGRATION_DATABASE_URL` | passo 1                                                | sim                |
+| `BETTER_AUTH_SECRET`     | passo 4                                                | sim                |
+| `BETTER_AUTH_URL`        | `https://nome-do-projeto.vercel.app`, sem barra no fim | sim                |
+| `APP_ENCRYPTION_KEY`     | passo 4 (64 caracteres hexadecimais)                   | sim                |
+| `ADMIN_EMAIL`            | o seu e-mail                                           | só com banco vazio |
+| `ADMIN_PASSWORD`         | senha com 12 caracteres ou mais                        | só com banco vazio |
+| `ADMIN_NAME`             | o seu nome                                             | não                |
+| `ADMIN_NETWORK_NAME`     | nome da rede (não há tela para mudar depois)           | não                |
 
-Nas duas, o final deve ser `?sslmode=verify-full` (apague o que vier depois do `?`). Exemplo fictício:
-
-```text
-MIGRATION_DATABASE_URL=postgresql://neondb_owner:senhaficticia@ep-exemplo-123.sa-east-1.aws.neon.tech/neondb?sslmode=verify-full
-DATABASE_URL=postgresql://persch_app:outrasenhaficticia@ep-exemplo-123-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=verify-full
-```
-
-Não precisa criar tabelas: o primeiro deploy faz isso.
-
-## Passo 2: arquivos (Cloudflare R2)
-
-1. No painel da Cloudflare, abra **R2 Object Storage** (pode pedir uma forma de pagamento para ativar).
-2. **Create bucket**, nome `persch`. Deixe privado.
-3. Em **Manage API Tokens → Create API token**, dê permissão **Object Read & Write** só para esse bucket.
-4. Anote:
-   - `S3_ENDPOINT` = `https://ID_DA_CONTA.r2.cloudflarestorage.com`
-   - `S3_ACCESS_KEY_ID` = Access Key ID
-   - `S3_SECRET_ACCESS_KEY` = Secret Access Key (aparece uma vez só)
-   - `S3_BUCKET` = `persch`
-
-## Passo 3: e-mail (Resend)
-
-1. Crie a conta, vá em **Domains → Add Domain** e cadastre os registros DNS que ele pedir.
-2. Espere o domínio ficar **Verified**.
-3. Em **API Keys**, crie uma chave.
-4. Anote:
-   - `SMTP_URL` = `smtps://resend:SUA_CHAVE@smtp.resend.com:465`
-   - `MAIL_FROM` = `PerschEduca <nao-responda@seudominio.com.br>`
-
-Sem um domínio verificado, os convites não chegam a outras pessoas. Outro serviço com SMTP (Brevo, Amazon SES) também serve.
-
-## Passo 4: gerar os segredos
-
-Rode duas vezes e use um valor em `BETTER_AUTH_SECRET` e outro em `PAYMENT_WEBHOOK_SECRET`:
-
-```bash
-openssl rand -hex 32
-```
-
-Opcional, para os avisos por push:
-
-```bash
-npx web-push generate-vapid-keys
-```
-
-## Passo 5: Vercel
-
-1. Entre em https://vercel.com com a conta do GitHub.
-2. **Add New → Project** e importe `thiagopersch/perscheduca`.
-3. Framework: **Next.js**. Não mude os comandos de build. A versão do Node (24) vem do `package.json`.
-4. Antes de clicar em Deploy, abra **Environment Variables** e cadastre:
-
-| Variável                                                               | Valor                                                  | Obrigatória           |
-| ---------------------------------------------------------------------- | ------------------------------------------------------ | --------------------- |
-| `DATABASE_URL`                                                         | passo 1                                                | sim                   |
-| `MIGRATION_DATABASE_URL`                                               | passo 1                                                | sim                   |
-| `BETTER_AUTH_SECRET`                                                   | passo 4                                                | sim                   |
-| `BETTER_AUTH_URL`                                                      | `https://nome-do-projeto.vercel.app`, sem barra no fim | sim                   |
-| `SMTP_URL`                                                             | passo 3                                                | sim                   |
-| `MAIL_FROM`                                                            | passo 3                                                | sim                   |
-| `ADMIN_EMAIL`                                                          | o seu e-mail                                           | no primeiro deploy    |
-| `ADMIN_PASSWORD`                                                       | senha com 12 caracteres ou mais                        | no primeiro deploy    |
-| `ADMIN_NAME`                                                           | o seu nome                                             | não                   |
-| `ADMIN_NETWORK_NAME`                                                   | nome da rede (não há tela para mudar depois)           | não                   |
-| `PAYMENT_WEBHOOK_SECRET`                                               | passo 4 (32 caracteres ou mais)                        | não                   |
-| `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET` | passo 2                                                | para boletins em lote |
-| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`                                | passo 4                                                | não                   |
-| `VAPID_SUBJECT`                                                        | `mailto:contato@seudominio.com.br`                     | não                   |
+E-mail, arquivos, push e pagamento **não** vão na Vercel: são configurados no próprio sistema.
 
 Não cadastre variável opcional vazia: deixe de fora. Marque-as só para **Production**.
 
@@ -137,10 +87,18 @@ Administrador criado. Entre com ADMIN_EMAIL e ADMIN_PASSWORD.
 
 ## Passo 6: primeiro acesso
 
-1. Abra o endereço e entre com `ADMIN_EMAIL` e `ADMIN_PASSWORD`. Esse é o **administrador da rede**, o perfil mais alto.
-2. **Apague `ADMIN_PASSWORD` da Vercel**.
-3. Cadastre uma escola.
-4. Convide um segundo usuário e veja se o e-mail chega.
+1. Abra o endereço e entre com o e-mail e a senha do administrador (`ADMIN_*`). Esse é o **administrador da rede**, o perfil mais alto.
+2. Se cadastrou `ADMIN_PASSWORD` na Vercel, **apague**.
+3. Abra **Configurações** e preencha:
+   - **E-mail** com os dados do passo 3. Até lá, convites e "Esqueci a senha" não enviam nada.
+   - **Arquivos** com os dados do passo 2 (região `auto`).
+   - **Chaves de push**, opcional: informe um contato e clique em **Gerar chaves novas**.
+   - **Segredo do webhook**, opcional: um valor de `openssl rand -hex 32`, o mesmo que o provedor de pagamento usar para assinar.
+4. Use **Enviar e-mail de teste** e **Testar armazenamento** para conferir.
+5. Cadastre uma escola.
+6. Convide um segundo usuário e veja se o e-mail chega.
+
+Cada rede tem a própria configuração. Os endereços de e-mail e de arquivos precisam ser públicos; em um servidor próprio que use a rede interna, defina `ALLOW_PRIVATE_SERVICE_HOSTS=true`.
 
 ## Depois da primeira vez
 
@@ -177,4 +135,4 @@ Ele nunca troca uma senha que já existe (para isso, use "Esqueci a senha"). Apa
 | "Variáveis de ambiente ausentes ou inválidas: ..." | a mensagem lista os nomes a corrigir                                 |
 | Build passou, mas o administrador não foi criado   | faltaram `ADMIN_EMAIL` ou `ADMIN_PASSWORD`: cadastre e faça Redeploy |
 | Login não mantém a sessão                          | `BETTER_AUTH_URL` diferente do endereço aberto                       |
-| Convite não chega                                  | domínio não verificado ou `SMTP_URL` errada                          |
+| Convite não chega                                  | e-mail não configurado em Configurações ou domínio não verificado    |

@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "better-auth/crypto";
 import { PrismaClient, type Role } from "../src/generated/prisma/client";
+import { localServices } from "../scripts/local-services";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -247,6 +248,11 @@ async function main() {
       update: {},
     });
   }
+  await db.networkSettings.upsert({
+    where: { tenantId: tenant.id },
+    create: { tenantId: tenant.id, ...localServices(tenant.id) },
+    update: {},
+  });
   await seedSchool(db, tenant.id);
   await db.$disconnect();
   console.log("Dados de demonstração prontos.");

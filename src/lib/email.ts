@@ -1,13 +1,18 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { env } from "@/lib/env";
+import { getMailConfig } from "@/modules/settings/service";
 
-async function send(to: string, subject: string, text: string) {
-  const transport = nodemailer.createTransport(env().SMTP_URL);
-  await transport.sendMail({ from: env().MAIL_FROM, to, subject, text });
+/* Cada rede envia pelo próprio servidor, configurado em Configurações. */
+async function send(tenantId: string, to: string, subject: string, text: string) {
+  const config = await getMailConfig(tenantId);
+  if (!config) throw new Error("E-mail não configurado para a rede.");
+  const { from, ...server } = config;
+  const limits = { connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000 };
+  await nodemailer.createTransport({ ...server, ...limits }).sendMail({ from, to, subject, text });
 }
 
 export function sendInvitationEmail(data: {
+  tenantId: string;
   to: string;
   tenantName: string;
   roleLabel: string;
@@ -15,6 +20,7 @@ export function sendInvitationEmail(data: {
   days: number;
 }) {
   return send(
+    data.tenantId,
     data.to,
     `Convite para ${data.tenantName}`,
     [
@@ -27,8 +33,9 @@ export function sendInvitationEmail(data: {
   );
 }
 
-export function sendPasswordResetEmail(data: { to: string; url: string }) {
+export function sendPasswordResetEmail(data: { tenantId: string; to: string; url: string }) {
   return send(
+    data.tenantId,
     data.to,
     "Redefinição de senha",
     [
@@ -41,10 +48,25 @@ export function sendPasswordResetEmail(data: { to: string; url: string }) {
   );
 }
 
-export function sendAnnouncementEmail(data: { to: string; schoolName: string; url: string }) {
+export function sendAnnouncementEmail(data: {
+  tenantId: string;
+  to: string;
+  schoolName: string;
+  url: string;
+}) {
   return send(
+    data.tenantId,
     data.to,
     `Novo comunicado de ${data.schoolName}`,
     [`${data.schoolName} publicou um comunicado.`, "", `Leia em: ${data.url}`].join("\n"),
+  );
+}
+
+export function sendTestEmail(data: { tenantId: string; to: string }) {
+  return send(
+    data.tenantId,
+    data.to,
+    "Teste de e-mail",
+    "O envio de e-mail da sua rede está funcionando.",
   );
 }

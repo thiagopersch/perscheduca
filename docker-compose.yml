@@ -30,9 +30,6 @@ services:
     environment:
       DATABASE_URL: postgresql://persch_app:${DB_APP_PASSWORD}@postgres:5432/persch
       MIGRATION_DATABASE_URL: postgresql://persch_owner:${DB_OWNER_PASSWORD}@postgres:5432/persch
-      SMTP_URL: smtp://mail:1025
-      # O mesmo endereço precisa valer no contêiner e no navegador (download por URL assinada).
-      S3_ENDPOINT: http://s3.localhost:8333
     ports:
       - "127.0.0.1:3000:3000"
     depends_on:
@@ -105,6 +102,9 @@ services:
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
+    networks:
+      default:
+        aliases: [mail.localhost]
 
 volumes:
   postgres-data:

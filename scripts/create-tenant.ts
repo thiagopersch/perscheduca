@@ -23,11 +23,11 @@ async function main() {
   const tenant = await owner.tenant.create({ data: { name: name.trim() } });
   await owner.$disconnect();
 
-  const { emailSent } = await inviteFirstAdmin(tenant.id, email);
+  const { token, emailSent } = await inviteFirstAdmin(tenant.id, email);
   console.log(
     emailSent
       ? "Rede criada. O convite foi enviado por e-mail."
-      : "Rede criada, mas o e-mail não saiu. Confira SMTP_URL.",
+      : `Rede criada. Ela ainda não tem e-mail configurado. Envie este link ao administrador:\n${new URL(`/convite/${token}`, process.env.BETTER_AUTH_URL)}`,
   );
   process.exit(0);
 }

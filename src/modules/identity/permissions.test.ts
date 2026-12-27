@@ -23,12 +23,13 @@ describe("matriz de permissões (seção 5 do plano)", () => {
     ["finance.manage", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT"]],
     ["reportCard.read", Object.values(Role)],
     ["invitations.manage", ["NETWORK_ADMIN"]],
+    ["settings.manage", ["NETWORK_ADMIN"]],
   ])("%s", (permission, roles) => {
     expect(allowed(permission)).toEqual(roles);
   });
 
   it("cobre todas as permissões declaradas", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(15);
+    expect(Object.keys(PERMISSIONS)).toHaveLength(16);
   });
 
   it("limita professor e família ao que é deles", () => {

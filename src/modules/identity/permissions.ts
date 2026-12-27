@@ -34,6 +34,8 @@ export const PERMISSIONS = {
   "family.portal": { FAMILY: "own" },
   /* Não está na matriz: mais restrito até a regra ser confirmada. */
   "invitations.manage": { NETWORK_ADMIN: "all" },
+  /* E-mail, arquivos, push e pagamento da rede: têm segredos, só o admin. */
+  "settings.manage": { NETWORK_ADMIN: "all" },
 } as const satisfies Record<string, Partial<Record<Role, Scope>>>;
 
 export type Permission = keyof typeof PERMISSIONS;

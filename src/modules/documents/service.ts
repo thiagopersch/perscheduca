@@ -99,7 +99,12 @@ export async function processBatch(tenantId: string, batchId: string) {
       { timeout: 60_000 },
     );
     if (cards.length === 0) throw new DomainError("empty", "Turma sem alunos.");
-    await putFile(batchKey(tenantId, batchId), await renderReportCards(cards), "application/pdf");
+    await putFile(
+      tenantId,
+      batchKey(tenantId, batchId),
+      await renderReportCards(cards),
+      "application/pdf",
+    );
     await setStatus(tenantId, batchId, "DONE");
   } catch (error) {
     await setStatus(tenantId, batchId, "FAILED");
@@ -136,5 +141,5 @@ export async function getBatchUrl(actor: Actor, batchId: unknown) {
     await requireClassGroup(tx, actor, "enrollment.manage", batch.classGroupId);
     await recordAction(tx, actor, "document.batch_downloaded", "DocumentBatch", id);
   });
-  return signedDownloadUrl(batchKey(actor.tenantId, id), "boletins.pdf");
+  return signedDownloadUrl(actor.tenantId, batchKey(actor.tenantId, id), "boletins.pdf");
 }

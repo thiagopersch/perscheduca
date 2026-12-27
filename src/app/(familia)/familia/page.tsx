@@ -5,9 +5,9 @@ import { ActionButton } from "@/components/action-button";
 import { PushButton } from "@/components/push-button";
 import { EmptyState } from "@/components/states";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { pushPublicKey } from "@/lib/push";
 import { requireActor } from "@/lib/session";
 import { listMyAnnouncements, listMyStudents } from "@/modules/family/service";
+import { getPushPublicKey } from "@/modules/settings/service";
 
 export const metadata: Metadata = { title: "Hoje" };
 
@@ -26,7 +26,7 @@ export default async function Page() {
   const actor = await requireActor(["FAMILY"]);
   const students = await listMyStudents(actor);
   const announcements = await listMyAnnouncements(actor);
-  const publicKey = pushPublicKey();
+  const publicKey = await getPushPublicKey(actor.tenantId);
 
   return (
     <>

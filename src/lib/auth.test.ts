@@ -6,8 +6,6 @@ import { getDb } from "@/lib/db";
 import { admin } from "../../test/database";
 
 process.env.BETTER_AUTH_SECRET ??= "segredo-usado-somente-nos-testes-0000";
-process.env.SMTP_URL ??= "smtp://localhost:1025";
-process.env.MAIL_FROM ??= "nao-responda@exemplo.test";
 
 const PASSWORD = "senha-de-teste-123";
 const id = randomUUID();

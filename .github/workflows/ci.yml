@@ -18,8 +18,8 @@ env:
   TEST_MIGRATION_DATABASE_URL: postgresql://persch_owner:ci-owner@localhost:5432/persch_test
   BETTER_AUTH_SECRET: ci-somente-para-teste-0000000000000000
   BETTER_AUTH_URL: http://localhost:3000
-  SMTP_URL: smtp://localhost:1025
-  MAIL_FROM: nao-responda@persch.test
+  # Só para o teste: cifra os segredos gravados no banco.
+  APP_ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
   S3_ENDPOINT: http://localhost:8333
   S3_ACCESS_KEY_ID: ci-access
   S3_SECRET_ACCESS_KEY: ci-somente-para-teste

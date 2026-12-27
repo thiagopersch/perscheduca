@@ -1,22 +1,13 @@
 import "server-only";
 import { sendNotification, WebPushError } from "web-push";
-import { env } from "@/lib/env";
 import { describeError, logger } from "@/lib/logger";
-
-export function pushPublicKey() {
-  const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY } = env();
-  return VAPID_PUBLIC_KEY && VAPID_PRIVATE_KEY ? VAPID_PUBLIC_KEY : null;
-}
 
 /* Devolve "gone" quando o navegador cancelou a inscrição. */
 export async function sendPush(
+  config: { publicKey: string; privateKey: string; subject: string },
   subscription: { endpoint: string; p256dh: string; auth: string },
   payload: { title: string; url: string },
 ): Promise<"sent" | "gone" | "failed"> {
-  const publicKey = pushPublicKey();
-  const { VAPID_PRIVATE_KEY, VAPID_SUBJECT, MAIL_FROM } = env();
-  if (!publicKey || !VAPID_PRIVATE_KEY) return "failed";
-  const address = MAIL_FROM.match(/<(.+)>/)?.[1] ?? MAIL_FROM;
   try {
     await sendNotification(
       {
@@ -25,11 +16,7 @@ export async function sendPush(
       },
       JSON.stringify(payload),
       {
-        vapidDetails: {
-          subject: VAPID_SUBJECT ?? `mailto:${address}`,
-          publicKey,
-          privateKey: VAPID_PRIVATE_KEY,
-        },
+        vapidDetails: config,
         timeout: 10_000,
       },
     );

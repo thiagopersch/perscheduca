@@ -284,3 +284,11 @@ página enquanto a anterior ainda chega (causa provável); nenhum teste falha po
 Pendente: na Vercel, a fila dos boletins em lote e dos avisos não tem servidor ligado para rodar.
 
 - [x] Aplicação no Docker com recarga automática (`npm run docker:dev`); o service worker não guarda mais os arquivos do app em desenvolvimento
+- [x] Neon (27/12/2026): `neon.ts`, `persch_app` em produção, 12 migrations e administrador; 130 testes passaram numa branch temporária (apagada depois)
+- [x] Pool de conexões ligado ao Fluid compute da Vercel (`attachDatabasePool`)
+
+## Configurações pela tela (27/12/2026)
+
+- [x] E-mail, armazenamento, push e webhook de pagamento por rede, em Configurações; segredos com AES-256-GCM e RLS
+- [x] No ambiente ficam só banco, `BETTER_AUTH_*`, `APP_ENCRYPTION_KEY` e, no primeiro acesso, `ADMIN_*`
+- O pagamento continua simulado. Há botões para testar o e-mail (envia ao próprio administrador) e o armazenamento.

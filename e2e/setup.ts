@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { hashPassword } from "better-auth/crypto";
 import { PrismaClient, type Role } from "../src/generated/prisma/client";
+import { localServices } from "../scripts/local-services";
 
 const day = (value: string) => new Date(`${value}T00:00:00Z`);
 
@@ -17,6 +18,7 @@ async function main() {
     adapter: new PrismaPg({ connectionString: MIGRATION_DATABASE_URL }),
   });
   const tenantId = (await db.tenant.create({ data: { name: `Rede E2E ${run}` } })).id;
+  await db.networkSettings.create({ data: { tenantId, ...localServices(tenantId) } });
   const school = await db.school.create({ data: { tenantId, name: "Escola E2E" } });
 
   async function createUser(name: string, role: Role) {

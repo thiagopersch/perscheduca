@@ -126,6 +126,7 @@ async function deliver(issued: Awaited<ReturnType<typeof issueInvitation>>) {
   const { invitation, token, tenantName } = issued;
   try {
     await sendInvitationEmail({
+      tenantId: invitation.tenantId,
       to: invitation.email,
       tenantName,
       roleLabel: ROLE_LABELS[invitation.role],
@@ -381,4 +382,9 @@ export async function removeMembershipSchool(actor: Actor, input: unknown) {
       schoolId,
     });
   });
+}
+
+/* Redes da pessoa, da mais antiga para a mais nova. */
+export async function listMembershipTenantIds(userId: string) {
+  return (await repository.listMemberships(userId)).map(({ tenantId }) => tenantId);
 }

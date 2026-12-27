@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@/lib/authorization";
 import { createActor, createSchoolRecord } from "../../../test/actors";
 import { admin, createTenant } from "../../../test/database";
+import { configureServices } from "../../../test/settings";
 import { assignTeacher, createClassGroup, saveCurriculumItem } from "../academic/service";
 import { getRoll, saveRoll } from "../attendance/service";
 import { addGuardian, closeEnrollment, createStudent, enrollStudents } from "../enrollment/service";
@@ -62,6 +63,7 @@ async function createTeacherActor(tenantId: string, schoolId: string) {
 
 beforeAll(async () => {
   const tenantId = (await createTenant()).id;
+  await configureServices(tenantId, "segredo-de-teste-com-32-caracteres!!");
   const schoolId = (await createSchoolRecord(tenantId)).id;
   adminA = await createActor(tenantId, "NETWORK_ADMIN");
   manager = await createActor(tenantId, "SCHOOL_MANAGEMENT", [schoolId]);

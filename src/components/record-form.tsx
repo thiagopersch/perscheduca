@@ -22,7 +22,7 @@ import type { ActionResult } from "@/lib/action-result";
 type Option = { value: string; label: string };
 
 export type FieldConfig = { name: string; label: string; hint?: string } & (
-  | { type?: "text" | "email" | "date" | "number" | "tel" }
+  | { type?: "text" | "email" | "date" | "number" | "tel" | "url" | "password" }
   | { type: "select"; options: Option[] }
   | { type: "textarea" }
   | { type: "checkboxes"; options: Option[] }
@@ -51,6 +51,7 @@ export function RecordForm({
     register,
     handleSubmit,
     reset,
+    resetField,
     formState: { isSubmitting },
   } = useForm<FieldValues>({ defaultValues });
 
@@ -64,6 +65,10 @@ export function RecordForm({
     const response = await action(data);
     setResult(response);
     if (response.ok && resetOnSuccess) reset();
+    /* Senha enviada não fica na tela. */
+    else if (response.ok) {
+      for (const field of fields) if (field.type === "password") resetField(field.name);
+    }
   });
 
   const errorOf = (name: string) =>
@@ -142,7 +147,7 @@ export function RecordForm({
                 type={field.type ?? "text"}
                 hint={field.hint}
                 error={error}
-                autoComplete="off"
+                autoComplete={field.type === "password" ? "new-password" : "off"}
                 {...register(field.name)}
               />
             );

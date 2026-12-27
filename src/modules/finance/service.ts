@@ -1,9 +1,9 @@
 import "server-only";
+import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { recordAction } from "@/lib/audit";
 import { authorize, authorizeSchool, schoolScope, type Actor } from "@/lib/authorization";
 import { today } from "@/lib/dates";
-import { env } from "@/lib/env";
 import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
 import { requireActiveSchool } from "@/modules/school/service";
@@ -11,6 +11,7 @@ import { getUserEmail } from "@/modules/identity/service";
 import { amountDue, discounted, effectiveDue } from "./calc";
 import { hasValidSignature, paymentProvider, simulatedCharge } from "./provider";
 import { contractSchema, feePlanSchema, monthSchema, paymentSchema } from "./schemas";
+import { getWebhookSecret } from "@/modules/settings/service";
 
 const Decimal = Prisma.Decimal;
 const notFound = () => new DomainError("not_found", "Registro não encontrado.");
@@ -197,12 +198,22 @@ export async function listFamilyInvoices(actor: Actor, studentId: string) {
 
 /* ---------- Baixa de pagamento ---------- */
 
+function claimedTenant(body: string) {
+  try {
+    return z.object({ tenantId: z.uuid() }).parse(JSON.parse(body)).tenantId;
+  } catch {
+    return null;
+  }
+}
+
 /*
  * O corpo vem assinado pelo provedor. O mesmo evento repetido não faz nada.
  * Pagamento a menor ou de mensalidade cancelada fica registrado sem dar baixa.
  */
 export async function handlePaymentWebhook(body: string, signature: string) {
-  const secret = env().PAYMENT_WEBHOOK_SECRET;
+  /* A rede indicada no corpo só escolhe o segredo; nada é feito antes da assinatura. */
+  const tenantId = claimedTenant(body);
+  const secret = tenantId ? await getWebhookSecret(tenantId) : null;
   if (!secret || !hasValidSignature(body, signature, secret)) {
     throw new DomainError("forbidden", "Assinatura inválida.");
   }

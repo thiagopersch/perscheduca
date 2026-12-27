@@ -33,6 +33,7 @@ model Tenant {
   students    Student[]
   guardians   Guardian[]
   teachers    Teacher[]
+  settings    NetworkSettings?
 
   @@map("tenants")
 }
@@ -1007,4 +1008,34 @@ model Consent {
 
   @@index([studentId])
   @@map("consents")
+}
+
+/// Integrações de cada rede. Campos terminados em "Encrypted" nunca saem do servidor.
+model NetworkSettings {
+  tenantId String @id @map("tenant_id") @db.Uuid
+
+  smtpHost              String? @map("smtp_host")
+  smtpPort              Int?    @map("smtp_port")
+  smtpSecure            Boolean @default(false) @map("smtp_secure")
+  smtpUser              String? @map("smtp_user")
+  smtpPasswordEncrypted String? @map("smtp_password_encrypted")
+  mailFrom              String? @map("mail_from")
+
+  storageEndpoint        String? @map("storage_endpoint")
+  storageRegion          String? @map("storage_region")
+  storageBucket          String? @map("storage_bucket")
+  storageAccessKeyId     String? @map("storage_access_key_id")
+  storageSecretEncrypted String? @map("storage_secret_encrypted")
+
+  pushPublicKey           String? @map("push_public_key")
+  pushPrivateKeyEncrypted String? @map("push_private_key_encrypted")
+  pushSubject             String? @map("push_subject")
+
+  webhookSecretEncrypted String? @map("webhook_secret_encrypted")
+
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@map("network_settings")
 }

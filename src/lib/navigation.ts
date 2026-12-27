@@ -25,5 +25,8 @@ export function navFor(role: Role) {
       { href: "/gestao/pessoas", label: "Pessoas" },
     );
   }
+  if (can(role, "settings.manage")) {
+    nav.push({ href: "/gestao/configuracoes", label: "Configurações" });
+  }
   return nav;
 }

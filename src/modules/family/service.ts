@@ -13,6 +13,7 @@ import { buildReportCard, type ReportCard } from "@/modules/assessment/service";
 import { enrollStudents } from "@/modules/enrollment/service";
 import { findUserIdsByEmails, getUserEmail } from "@/modules/identity/service";
 import { announcementSchema, approvalSchema, subscriptionSchema } from "./schemas";
+import { getPushConfig } from "@/modules/settings/service";
 
 export const NOTIFY_QUEUE = "announcement-notify";
 
@@ -241,16 +242,18 @@ export async function notifyAnnouncement(tenantId: string, announcementId: strin
   });
   const url = `${env().BETTER_AUTH_URL}/familia`;
   for (const to of emails) {
-    await sendAnnouncementEmail({ to, schoolName: tenantName, url }).catch((error: unknown) =>
-      logger.error("announcement.email_failed", describeError(error)),
+    await sendAnnouncementEmail({ tenantId, to, schoolName: tenantName, url }).catch(
+      (error: unknown) => logger.error("announcement.email_failed", describeError(error)),
     );
   }
+  const push = await getPushConfig(tenantId);
+  if (!push) return;
   const userIds = await findUserIdsByEmails(emails);
   const subscriptions = await withTenant(tenantId, (tx) =>
     tx.pushSubscription.findMany({ where: { userId: { in: userIds } } }),
   );
   for (const subscription of subscriptions) {
-    const result = await sendPush(subscription, {
+    const result = await sendPush(push, subscription, {
       title: `Novo comunicado de ${tenantName}`,
       url: "/familia",
     });

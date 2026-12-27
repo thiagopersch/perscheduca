@@ -51,6 +51,12 @@ npm run dev
 
 Os e-mails de teste chegam em http://localhost:8025.
 
+## Configurações da rede
+
+E-mail (SMTP), armazenamento de arquivos, avisos por push e o segredo do webhook de pagamento são definidos por rede, em **Configurações** (só o administrador da rede). Senhas e chaves ficam criptografadas no banco com `APP_ENCRYPTION_KEY` e não voltam para a tela.
+
+Na rede de demonstração, `npm run db:seed:demo` já aponta para o e-mail e o armazenamento locais. Em outra rede local, use servidor `mail.localhost`, porta `1025`, e armazenamento `http://s3.localhost:8333`.
+
 ## Rodar tudo no Docker (desenvolvimento)
 
 Com o `.env` pronto, um comando sobe o banco, o e-mail, o armazenamento e a aplicação em http://localhost:3000:
@@ -67,7 +73,7 @@ As mudanças em `src/` e `public/` aparecem no navegador sem recarregar. Mudanç
 npm run tenant:create -- "Nome da rede" admin@escola.com.br
 ```
 
-O administrador recebe um convite por e-mail.
+Uma rede nova ainda não tem e-mail configurado, então o comando mostra o link do convite para você enviar ao administrador.
 
 ## Verificações
 
