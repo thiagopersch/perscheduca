@@ -94,7 +94,7 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 
 ### Decisões tomadas durante a execução (a revisar)
 
-- A escola de origem continua vendo nome, nascimento e o histórico que aconteceu nela. Não vê responsáveis nem o que veio depois.
+- A escola de origem continua vendo nome, nascimento e o histórico que aconteceu nela. Não vê responsáveis nem o que veio depois (confirmado em 26/12/2026).
 - O aluno com matrícula ativa não muda de escola pela tela de cadastro.
 - A data da matrícula e das mudanças precisa ser do ano letivo ou do ano anterior.
 - O histórico guarda o nome da turma da época e não pode ser alterado nem apagado.
