@@ -2,8 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { requireAccess } from "@/lib/session";
-import { ROLE_LABELS } from "@/modules/identity/permissions";
+import { can, ROLE_LABELS } from "@/modules/identity/permissions";
 
 export type NavItem = { href: string; label: string };
 
@@ -35,6 +36,18 @@ export async function AppShell({ nav, children }: { nav: NavItem[]; children: Re
             <SignOutButton />
           </div>
         </div>
+        {actor && can(actor.role, "enrollment.manage") && (
+          <form
+            action="/alunos"
+            role="search"
+            className="mx-auto flex w-full max-w-4xl gap-2 px-4 pb-2"
+          >
+            <Input name="q" aria-label="Buscar aluno" placeholder="Nome, CPF ou código do aluno" />
+            <Button type="submit" variant="secondary">
+              Buscar
+            </Button>
+          </form>
+        )}
         <nav
           aria-label="Principal"
           className="mx-auto flex w-full max-w-4xl flex-wrap gap-1 px-4 pb-2"

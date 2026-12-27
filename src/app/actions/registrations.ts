@@ -98,3 +98,45 @@ export async function removeGuardian(studentId: string, guardianId: string) {
     enrollment.removeGuardian(actor, studentId, guardianId),
   );
 }
+
+export async function createClassGroup(input: unknown) {
+  return run("Turma criada.", (actor) => academic.createClassGroup(actor, input));
+}
+
+export async function updateClassGroup(classGroupId: string, input: unknown) {
+  return run("Turma atualizada.", (actor) => academic.updateClassGroup(actor, classGroupId, input));
+}
+
+export async function assignTeacher(classGroupId: string, input: unknown) {
+  return run("Aula atribuída.", (actor) => academic.assignTeacher(actor, classGroupId, input));
+}
+
+export async function unassignTeacher(classGroupId: string, subjectId: string) {
+  return run("Atribuição removida.", (actor) =>
+    academic.unassignTeacher(actor, classGroupId, subjectId),
+  );
+}
+
+export async function enrollStudents(input: unknown) {
+  return run("Matrícula realizada.", (actor) => enrollment.enrollStudents(actor, input));
+}
+
+export async function changeClass(enrollmentId: string, input: unknown) {
+  return run("Turma trocada.", (actor) => enrollment.changeClass(actor, enrollmentId, input));
+}
+
+export async function closeEnrollment(enrollmentId: string, input: unknown) {
+  return run("Matrícula encerrada.", (actor) =>
+    enrollment.closeEnrollment(actor, enrollmentId, input),
+  );
+}
+
+export async function findTransferredStudent(input: unknown) {
+  const actor = await requireActor();
+  try {
+    const student = await enrollment.findTransferredStudent(actor, input);
+    return { ok: true as const, student };
+  } catch (error) {
+    return toFailure(error) as { ok: false; message: string };
+  }
+}

@@ -3,6 +3,17 @@
 import { useState } from "react";
 import { useForm, type FieldValues } from "react-hook-form";
 import { Feedback, TextField } from "@/components/forms";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -24,6 +35,7 @@ export function RecordForm({
   submitLabel,
   defaultValues,
   resetOnSuccess = false,
+  confirmation,
 }: {
   title: string;
   fields: FieldConfig[];
@@ -31,6 +43,7 @@ export function RecordForm({
   submitLabel: string;
   defaultValues?: FieldValues;
   resetOnSuccess?: boolean;
+  confirmation?: { title: string; description: string };
 }) {
   const [result, setResult] = useState<ActionResult | null>(null);
   const {
@@ -122,9 +135,31 @@ export function RecordForm({
               />
             );
           })}
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? "Salvando..." : submitLabel}
-          </Button>
+          {confirmation ? (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button type="button" variant="destructive" disabled={isSubmitting}>
+                  {isSubmitting ? "Salvando..." : submitLabel}
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{confirmation.title}</AlertDialogTitle>
+                  <AlertDialogDescription>{confirmation.description}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Voltar</AlertDialogCancel>
+                  <AlertDialogAction variant="destructive" onClick={() => void submit()}>
+                    {submitLabel}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          ) : (
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? "Salvando..." : submitLabel}
+            </Button>
+          )}
         </form>
       </CardContent>
     </Card>

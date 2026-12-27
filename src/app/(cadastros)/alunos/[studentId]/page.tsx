@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { addGuardian, removeGuardian, updateStudent } from "@/app/actions/registrations";
 import { ConfirmButton } from "@/components/confirm-button";
+import { EnrollmentHistory } from "@/components/enrollment-history";
 import { ItemList } from "@/components/item-list";
 import { RecordForm } from "@/components/record-form";
 import { requireActor } from "@/lib/session";
 import { RELATIONSHIPS } from "@/modules/enrollment/schemas";
-import { getStudent } from "@/modules/enrollment/service";
+import { getStudentRecord } from "@/modules/enrollment/service";
+import { listClassGroups } from "@/modules/academic/service";
 import { studentFields } from "../student-fields";
 
 export const metadata: Metadata = { title: "Aluno" };
@@ -13,11 +15,29 @@ export const metadata: Metadata = { title: "Aluno" };
 export default async function Page({ params }: PageProps<"/alunos/[studentId]">) {
   const actor = await requireActor(["NETWORK_ADMIN", "SCHOOL_MANAGEMENT", "SECRETARY"]);
   const { studentId } = await params;
-  const student = await getStudent(actor, studentId);
+  const record = await getStudentRecord(actor, studentId);
+  const groups = await listClassGroups(actor);
+  const history = <EnrollmentHistory enrollments={record.enrollments} groups={groups} />;
+  const { student } = record;
+
+  /* O aluno já saiu: fica só o que aconteceu nas escolas de quem consulta. */
+  if (!student) {
+    return (
+      <>
+        <h1 className="text-xl font-semibold">{record.name}</h1>
+        <p className="text-sm text-muted-foreground">
+          Este aluno não está mais nas suas escolas. Aparece só o histórico delas.
+        </p>
+        {history}
+      </>
+    );
+  }
 
   return (
     <>
       <h1 className="text-xl font-semibold">{student.name}</h1>
+      <h2 className="font-semibold">Matrículas</h2>
+      {history}
       <h2 className="font-semibold">Responsáveis</h2>
       <ItemList
         items={student.guardians.map(({ guardian, relationship }) => ({

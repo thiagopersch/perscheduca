@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ItemList } from "@/components/item-list";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { requireActor } from "@/lib/session";
 import { listStudents, PAGE_SIZE } from "@/modules/enrollment/service";
 
@@ -33,25 +32,26 @@ export default async function Page({ searchParams }: PageProps<"/alunos">) {
           <Link href="/alunos/importar">Importar planilha</Link>
         </Button>
       </div>
-      <form className="flex gap-2" role="search">
-        <Input name="q" defaultValue={query} aria-label="Buscar por nome" placeholder="Nome" />
-        <Button type="submit" variant="secondary">
-          Buscar
-        </Button>
-      </form>
       <p className="text-sm text-muted-foreground">
+        {query && `Busca por "${query}" · `}
         {total} {total === 1 ? "aluno" : "alunos"} · página {page} de {pages}
       </p>
       <ItemList
         items={students.map((student) => ({
           id: student.id,
           title: student.name,
-          detail: `${date.format(student.birthDate)} · ${student.school.name}`,
+          detail: [
+            date.format(student.birthDate),
+            student.school.name,
+            student.enrollments[0]
+              ? `${student.enrollments[0].classGroup.name} (${student.enrollments[0].year})`
+              : "Sem turma",
+          ].join(" · "),
           href: `/alunos/${student.id}`,
         }))}
         empty={
           query
-            ? ["Nenhum resultado", "Confira o nome digitado."]
+            ? ["Nenhum resultado", "Confira o nome, CPF ou código digitado."]
             : ["Nenhum aluno", "Cadastre um aluno ou importe uma planilha."]
         }
       />

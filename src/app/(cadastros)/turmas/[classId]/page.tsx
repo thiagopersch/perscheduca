@@ -1,0 +1,130 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { assignTeacher, unassignTeacher, updateClassGroup } from "@/app/actions/registrations";
+import { ConfirmButton } from "@/components/confirm-button";
+import { EnrollPanel } from "@/components/enroll-panel";
+import { ItemList } from "@/components/item-list";
+import { RecordForm } from "@/components/record-form";
+import { Button } from "@/components/ui/button";
+import { requireActor } from "@/lib/session";
+import { SHIFTS } from "@/modules/academic/schemas";
+import { getClassGroup } from "@/modules/academic/service";
+import { listCandidates } from "@/modules/enrollment/service";
+import { can } from "@/modules/identity/permissions";
+
+export const metadata: Metadata = { title: "Turma" };
+
+export default async function Page({ params, searchParams }: PageProps<"/turmas/[classId]">) {
+  const actor = await requireActor(["NETWORK_ADMIN", "SCHOOL_MANAGEMENT", "SECRETARY"]);
+  const { classId } = await params;
+  const { anterior } = await searchParams;
+  const previousClassId = typeof anterior === "string" ? anterior : undefined;
+  const group = await getClassGroup(actor, classId);
+  const { students, previousClasses } = await listCandidates(actor, classId, { previousClassId });
+  const canConfigure = can(actor.role, "school.configure");
+
+  return (
+    <>
+      <h1 className="text-xl font-semibold">
+        {group.name} · {group.academicYear.year}
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        {group.academicYear.school.name} · {group.gradeLevel.name} · {SHIFTS[group.shift]} ·{" "}
+        {group.enrollments.length} de {group.capacity} vagas ocupadas
+      </p>
+
+      <h2 className="font-semibold">Alunos</h2>
+      <ItemList
+        items={group.enrollments.map(({ student }) => ({
+          id: student.id,
+          title: student.name,
+          href: `/alunos/${student.id}`,
+        }))}
+        empty={["Turma vazia", "Matricule alunos abaixo."]}
+      />
+
+      {previousClasses.length > 0 && (
+        <nav aria-label="Filtrar pela turma anterior" className="flex flex-wrap gap-2">
+          <Button asChild variant={previousClassId ? "ghost" : "secondary"}>
+            <Link href={`/turmas/${group.id}`}>Todos sem turma</Link>
+          </Button>
+          {previousClasses.map((previous) => (
+            <Button
+              key={previous.id}
+              asChild
+              variant={previousClassId === previous.id ? "secondary" : "ghost"}
+            >
+              <Link href={`/turmas/${group.id}?anterior=${previous.id}`}>
+                Vindos de {previous.name}
+              </Link>
+            </Button>
+          ))}
+        </nav>
+      )}
+      <EnrollPanel key={previousClassId} classGroupId={group.id} candidates={students} />
+
+      <h2 className="font-semibold">Professores</h2>
+      <ItemList
+        items={group.assignments.map((item) => ({
+          id: item.subjectId,
+          title: item.subject.name,
+          detail: item.teacher.name,
+          action: canConfigure && (
+            <ConfirmButton
+              action={unassignTeacher.bind(null, group.id, item.subjectId)}
+              label="Remover"
+              title="Remover atribuição?"
+              description="A disciplina fica sem professor nesta turma."
+            />
+          ),
+        }))}
+        empty={["Nenhuma aula atribuída", "Atribua um professor a cada disciplina da matriz."]}
+      />
+      {canConfigure && (
+        <>
+          <RecordForm
+            title="Atribuir aula"
+            submitLabel="Atribuir"
+            action={assignTeacher.bind(null, group.id)}
+            fields={[
+              {
+                name: "subjectId",
+                label: "Disciplina",
+                type: "select",
+                options: group.subjects.map((subject) => ({
+                  value: subject.id,
+                  label: subject.name,
+                })),
+              },
+              {
+                name: "teacherId",
+                label: "Professor",
+                type: "select",
+                options: group.teachers.map((teacher) => ({
+                  value: teacher.id,
+                  label: teacher.name,
+                })),
+              },
+            ]}
+          />
+          <RecordForm
+            title="Dados da turma"
+            submitLabel="Salvar"
+            action={updateClassGroup.bind(null, group.id)}
+            defaultValues={{ name: group.name, shift: group.shift, capacity: group.capacity }}
+            fields={[
+              { name: "name", label: "Nome da turma" },
+              {
+                name: "shift",
+                label: "Turno",
+                type: "select",
+                options: Object.entries(SHIFTS).map(([value, label]) => ({ value, label })),
+              },
+              { name: "capacity", label: "Capacidade", type: "number" },
+            ]}
+          />
+        </>
+      )}
+    </>
+  );
+}
