@@ -1,0 +1,224 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { Actor } from "@/lib/authorization";
+import { createActor, createSchoolRecord } from "../../../test/actors";
+import { admin, createTenant } from "../../../test/database";
+import { assignTeacher, createClassGroup, saveCurriculumItem } from "../academic/service";
+import { getRoll, saveRoll } from "../attendance/service";
+import { closeEnrollment, createStudent, enrollStudents } from "../enrollment/service";
+import { createAcademicYear, saveTerms } from "../school/service";
+import {
+  closePeriod,
+  createAssessment,
+  getGradebook,
+  getReportCard,
+  reopenPeriod,
+  saveFinalExam,
+  saveScore,
+} from "./service";
+
+let adminA: Actor;
+let manager: Actor;
+let teacher: Actor;
+let otherTeacher: Actor;
+let classId: string;
+let subjectId: string;
+let termIds: string[];
+const enrollments: string[] = [];
+
+const dates = ["2027-02-01", "2027-05-03", "2027-08-02", "2027-10-04"];
+
+async function createTeacherActor(tenantId: string, schoolId: string) {
+  const actor = await createActor(tenantId, "TEACHER");
+  const user = await admin.user.findUniqueOrThrow({ where: { id: actor.userId } });
+  const record = await admin.teacher.create({
+    data: {
+      tenantId,
+      name: "Docente",
+      email: user.email,
+      schools: { create: { schoolId } },
+    },
+  });
+  return { actor, teacherId: record.id };
+}
+
+beforeAll(async () => {
+  const tenantId = (await createTenant()).id;
+  const schoolId = (await createSchoolRecord(tenantId)).id;
+  adminA = await createActor(tenantId, "NETWORK_ADMIN");
+  manager = await createActor(tenantId, "SCHOOL_MANAGEMENT", [schoolId]);
+  const own = await createTeacherActor(tenantId, schoolId);
+  teacher = own.actor;
+  otherTeacher = (await createTeacherActor(tenantId, schoolId)).actor;
+
+  const course = await admin.course.create({ data: { tenantId, name: "Fundamental" } });
+  const grade = await admin.gradeLevel.create({
+    data: { tenantId, courseId: course.id, name: "1º ano", position: 1 },
+  });
+  subjectId = (await admin.subject.create({ data: { tenantId, name: "Matemática" } })).id;
+  const yearId = (
+    await createAcademicYear(adminA, schoolId, { year: "2027", termScheme: "BIMESTER" })
+  ).id;
+  await saveTerms(adminA, yearId, {
+    terms: [
+      { startsOn: "2027-02-01", endsOn: "2027-04-30" },
+      { startsOn: "2027-05-03", endsOn: "2027-07-09" },
+      { startsOn: "2027-08-02", endsOn: "2027-09-30" },
+      { startsOn: "2027-10-04", endsOn: "2027-12-17" },
+    ],
+  });
+  termIds = (
+    await admin.term.findMany({ where: { academicYearId: yearId }, orderBy: { number: "asc" } })
+  ).map((term) => term.id);
+  await saveCurriculumItem(adminA, yearId, {
+    gradeLevelId: grade.id,
+    subjectId,
+    annualHours: 160,
+  });
+  await createClassGroup(adminA, {
+    academicYearId: yearId,
+    gradeLevelId: grade.id,
+    name: "1º ano A",
+    shift: "MORNING",
+    capacity: 10,
+  });
+  classId = (await admin.classGroup.findFirstOrThrow({ where: { tenantId } })).id;
+  await assignTeacher(adminA, classId, { subjectId, teacherId: own.teacherId });
+
+  const studentIds = [];
+  for (const name of ["Ana", "Bia"]) {
+    const { id } = await createStudent(adminA, {
+      schoolId,
+      name: `${name} Teste`,
+      birthDate: "2018-01-01",
+    });
+    studentIds.push(id);
+  }
+  await enrollStudents(adminA, { classGroupId: classId, studentIds, effectiveOn: "2027-02-01" });
+  for (const studentId of studentIds) {
+    enrollments.push((await admin.enrollment.findFirstOrThrow({ where: { studentId } })).id);
+  }
+});
+
+const roll = (date: string, absentIds: string[], key?: string) => ({
+  classGroupId: classId,
+  subjectId,
+  date,
+  periods: 2,
+  absentIds,
+  key,
+});
+
+describe("chamada", () => {
+  it("começa com todos presentes", async () => {
+    const result = await getRoll(teacher, { classGroupId: classId, subjectId, date: "2027-02-01" });
+    expect(result.students.map((student) => student.present)).toEqual([true, true]);
+  });
+
+  it("sincronizar duas vezes não duplica, e o envio repetido não desfaz a correção", async () => {
+    const key = randomUUID();
+    await saveRoll(teacher, roll("2027-02-02", [enrollments[1]!], key));
+    await saveRoll(teacher, roll("2027-02-02", []));
+    const replay = await saveRoll(teacher, roll("2027-02-02", [enrollments[1]!], key));
+    expect(replay.duplicate).toBe(true);
+    expect(await admin.lesson.count({ where: { classGroupId: classId } })).toBe(1);
+    const records = await admin.attendanceRecord.findMany({
+      where: { enrollmentId: enrollments[1] },
+    });
+    expect(records.map((record) => record.present)).toEqual([true]);
+  });
+
+  it("só o professor da turma ou a direção lançam", async () => {
+    await expect(saveRoll(otherTeacher, roll("2027-02-03", []))).rejects.toThrow("atribuída");
+    await expect(saveRoll(adminA, roll("2027-02-03", []))).rejects.toThrow("perfil");
+    await expect(saveRoll(manager, roll("2027-02-03", []))).resolves.toBeDefined();
+  });
+
+  it("recusa data fora dos períodos", async () => {
+    await expect(saveRoll(teacher, roll("2027-07-20", []))).rejects.toThrow("período letivo");
+  });
+});
+
+describe("notas e fechamento", () => {
+  async function addAssessment(index: number) {
+    await createAssessment(teacher, {
+      classGroupId: classId,
+      subjectId,
+      termId: termIds[index],
+      name: "Prova",
+      date: dates[index],
+      weight: "1",
+    });
+    return (
+      await admin.assessment.findFirstOrThrow({
+        where: { classGroupId: classId, termId: termIds[index] },
+      })
+    ).id;
+  }
+
+  it("não fecha com nota faltando", async () => {
+    const assessmentId = await addAssessment(0);
+    await saveScore(teacher, { assessmentId, enrollmentId: enrollments[0], value: "8,5" });
+    await expect(
+      closePeriod(manager, { classGroupId: classId, termId: termIds[0] }),
+    ).rejects.toThrow("Matemática");
+    await saveScore(teacher, { assessmentId, enrollmentId: enrollments[1], value: "4" });
+  });
+
+  it("período fechado não aceita alteração sem reabertura", async () => {
+    const period = { classGroupId: classId, termId: termIds[0] };
+    await closePeriod(manager, period);
+    await expect(saveRoll(teacher, roll("2027-02-04", []))).rejects.toThrow("fechado");
+    const assessment = await admin.assessment.findFirstOrThrow({
+      where: { classGroupId: classId, termId: termIds[0] },
+    });
+    const change = { assessmentId: assessment.id, enrollmentId: enrollments[0], value: "9" };
+    await expect(saveScore(teacher, change)).rejects.toThrow("fechado");
+    await expect(reopenPeriod(teacher, { ...period, reason: "Corrigir nota" })).rejects.toThrow();
+    await expect(reopenPeriod(manager, { ...period, reason: "" })).rejects.toThrow();
+    await reopenPeriod(manager, { ...period, reason: "Corrigir nota" });
+    await saveScore(teacher, change);
+    await closePeriod(manager, period);
+    expect(await admin.periodReopening.count({ where: { classGroupId: classId } })).toBe(1);
+  });
+
+  it("fecha o ano, manda para exame e calcula o resultado", async () => {
+    for (const index of [1, 2, 3]) {
+      const assessmentId = await addAssessment(index);
+      await saveScore(teacher, { assessmentId, enrollmentId: enrollments[0], value: "9" });
+      await saveScore(teacher, { assessmentId, enrollmentId: enrollments[1], value: "5" });
+      await closePeriod(manager, { classGroupId: classId, termId: termIds[index] });
+    }
+    const gradebook = await getGradebook(teacher, classId, subjectId, termIds[0]);
+    expect(gradebook.students.map((student) => student.average)).toEqual(["9.0", "4.0"]);
+
+    const passed = await getReportCard(adminA, enrollments[0]!);
+    expect(passed.subjects[0]).toMatchObject({ annual: "9.0", status: "APPROVED" });
+    const pending = await getReportCard(adminA, enrollments[1]!);
+    expect(pending.subjects[0]).toMatchObject({ annual: "4.8", status: "PENDING_EXAM" });
+
+    await saveFinalExam(teacher, { subjectId, enrollmentId: enrollments[1], value: "6" });
+    const after = await getReportCard(adminA, enrollments[1]!);
+    expect(after.subjects[0]).toMatchObject({ final: "5.4", status: "APPROVED" });
+    await expect(
+      saveFinalExam(teacher, { subjectId, enrollmentId: enrollments[0], value: "6" }),
+    ).rejects.toThrow("exame");
+  });
+
+  it("aluno transferido sai da chamada a partir da data", async () => {
+    await reopenPeriod(manager, {
+      classGroupId: classId,
+      termId: termIds[0],
+      reason: "Conferir chamada",
+    });
+    await closeEnrollment(adminA, enrollments[1]!, {
+      kind: "TRANSFERRED",
+      effectiveOn: "2027-03-01",
+      reason: "Mudança de cidade",
+    });
+    const count = async (date: string) =>
+      (await getRoll(teacher, { classGroupId: classId, subjectId, date })).students.length;
+    expect(await count("2027-02-26")).toBe(2);
+    expect(await count("2027-03-01")).toBe(1);
+  });
+});

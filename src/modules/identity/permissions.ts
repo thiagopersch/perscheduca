@@ -13,6 +13,8 @@ export const PERMISSIONS = {
   "enrollment.manage": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all", SECRETARY: "all" },
   "gradebook.write": { TEACHER: "own" },
   "gradebook.correct": { SCHOOL_MANAGEMENT: "all" },
+  /* Fechar e reabrir período. */
+  "period.close": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all" },
   "reportCard.read": {
     NETWORK_ADMIN: "all",
     SCHOOL_MANAGEMENT: "all",

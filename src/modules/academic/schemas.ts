@@ -63,3 +63,12 @@ export const assignmentSchema = z.object({
   subjectId: z.uuid("Escolha a disciplina."),
   teacherId: z.uuid("Escolha o professor."),
 });
+
+export const ATTENDANCE_MODES = {
+  PER_LESSON: "Por aula",
+  DAILY: "Por dia",
+} as const;
+
+export const attendanceModeSchema = z.object({
+  attendanceMode: z.enum(["PER_LESSON", "DAILY"], "Escolha como é a chamada."),
+});

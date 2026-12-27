@@ -237,7 +237,10 @@ model AcademicYear {
   days       CalendarDay[]
   curriculum Curriculum[]
 
-  classGroups ClassGroup[]
+  classGroups        ClassGroup[]
+  passingAverage     Decimal      @default(6) @map("passing_average") @db.Decimal(4, 2)
+  minimumAttendance  Int          @default(75) @map("minimum_attendance")
+  examPassingAverage Decimal      @default(5) @map("exam_passing_average") @db.Decimal(4, 2)
 
   @@unique([tenantId, id])
   @@unique([schoolId, year])
@@ -252,8 +255,13 @@ model Term {
   startsOn       DateTime @map("starts_on") @db.Date
   endsOn         DateTime @map("ends_on") @db.Date
 
-  academicYear AcademicYear @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Cascade)
+  academicYear AcademicYear    @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Cascade)
+  assessments  Assessment[]
+  closings     PeriodClosing[]
+  recoveries   TermRecovery[]
+  termResults  TermResult[]
 
+  @@unique([tenantId, id])
   @@unique([academicYearId, number])
   @@map("terms")
 }
@@ -296,7 +304,8 @@ model GradeLevel {
   course     Course       @relation(fields: [tenantId, courseId], references: [tenantId, id], onDelete: Restrict)
   curriculum Curriculum[]
 
-  classGroups ClassGroup[]
+  classGroups    ClassGroup[]
+  attendanceMode AttendanceMode @default(PER_LESSON) @map("attendance_mode")
 
   @@unique([tenantId, id])
   @@unique([courseId, name])
@@ -313,6 +322,11 @@ model Subject {
   teachers   TeacherSubject[]
 
   assignments TeachingAssignment[]
+  lessons     Lesson[]
+  assessments Assessment[]
+  recoveries  TermRecovery[]
+  examScores  FinalExam[]
+  termResults TermResult[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -462,6 +476,9 @@ model ClassGroup {
   gradeLevel   GradeLevel           @relation(fields: [tenantId, gradeLevelId], references: [tenantId, id], onDelete: Restrict)
   assignments  TeachingAssignment[]
   enrollments  Enrollment[]
+  lessons      Lesson[]
+  assessments  Assessment[]
+  closings     PeriodClosing[]
 
   @@unique([tenantId, id])
   @@unique([academicYearId, name])
@@ -502,9 +519,14 @@ model Enrollment {
   startedOn    DateTime         @map("started_on") @db.Date
   endedOn      DateTime?        @map("ended_on") @db.Date
 
-  student    Student             @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Restrict)
-  classGroup ClassGroup          @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
-  history    EnrollmentHistory[]
+  student     Student             @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Restrict)
+  classGroup  ClassGroup          @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+  history     EnrollmentHistory[]
+  attendance  AttendanceRecord[]
+  scores      Score[]
+  recoveries  TermRecovery[]
+  examScores  FinalExam[]
+  termResults TermResult[]
 
   @@unique([tenantId, id])
   @@index([tenantId, studentId])
@@ -537,4 +559,159 @@ model EnrollmentHistory {
 
   @@index([tenantId, enrollmentId])
   @@map("enrollment_history")
+}
+
+enum AttendanceMode {
+  DAILY
+  PER_LESSON
+
+  @@map("attendance_mode")
+}
+
+/// Uma chamada. Sem disciplina quando a série faz chamada por dia.
+model Lesson {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  classGroupId String   @map("class_group_id") @db.Uuid
+  subjectId    String?  @map("subject_id") @db.Uuid
+  date         DateTime @db.Date
+  periods      Int      @default(1)
+
+  classGroup ClassGroup         @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+  subject    Subject?           @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  records    AttendanceRecord[]
+
+  @@unique([tenantId, id])
+  @@index([classGroupId, date])
+  @@map("lessons")
+}
+
+model AttendanceRecord {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  lessonId     String  @map("lesson_id") @db.Uuid
+  enrollmentId String  @map("enrollment_id") @db.Uuid
+  present      Boolean
+
+  lesson     Lesson     @relation(fields: [tenantId, lessonId], references: [tenantId, id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([lessonId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("attendance_records")
+}
+
+/// Chaves já processadas da fila offline: repetir um envio não faz nada.
+model SyncOperation {
+  tenantId  String   @map("tenant_id") @db.Uuid
+  key       String   @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([tenantId, key])
+  @@map("sync_operations")
+}
+
+model Assessment {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  classGroupId String   @map("class_group_id") @db.Uuid
+  subjectId    String   @map("subject_id") @db.Uuid
+  termId       String   @map("term_id") @db.Uuid
+  name         String
+  date         DateTime @db.Date
+  weight       Decimal  @db.Decimal(5, 2)
+
+  classGroup ClassGroup @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+  subject    Subject    @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  term       Term       @relation(fields: [tenantId, termId], references: [tenantId, id], onDelete: Restrict)
+  scores     Score[]
+
+  @@unique([tenantId, id])
+  @@index([classGroupId, subjectId, termId])
+  @@map("assessments")
+}
+
+model Score {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  assessmentId String  @map("assessment_id") @db.Uuid
+  enrollmentId String  @map("enrollment_id") @db.Uuid
+  value        Decimal @db.Decimal(4, 2)
+
+  assessment Assessment @relation(fields: [tenantId, assessmentId], references: [tenantId, id], onDelete: Cascade)
+  enrollment Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([assessmentId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("scores")
+}
+
+model TermRecovery {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  termId       String  @map("term_id") @db.Uuid
+  subjectId    String  @map("subject_id") @db.Uuid
+  enrollmentId String  @map("enrollment_id") @db.Uuid
+  value        Decimal @db.Decimal(4, 2)
+
+  term       Term       @relation(fields: [tenantId, termId], references: [tenantId, id], onDelete: Restrict)
+  subject    Subject    @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  enrollment Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([enrollmentId, subjectId, termId])
+  @@map("term_recoveries")
+}
+
+model FinalExam {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  subjectId    String  @map("subject_id") @db.Uuid
+  enrollmentId String  @map("enrollment_id") @db.Uuid
+  value        Decimal @db.Decimal(4, 2)
+
+  subject    Subject    @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  enrollment Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([enrollmentId, subjectId])
+  @@map("final_exams")
+}
+
+/// Média congelada no fechamento do período.
+model TermResult {
+  tenantId     String  @map("tenant_id") @db.Uuid
+  termId       String  @map("term_id") @db.Uuid
+  subjectId    String  @map("subject_id") @db.Uuid
+  enrollmentId String  @map("enrollment_id") @db.Uuid
+  average      Decimal @db.Decimal(4, 1)
+
+  term       Term       @relation(fields: [tenantId, termId], references: [tenantId, id], onDelete: Restrict)
+  subject    Subject    @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  enrollment Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([enrollmentId, subjectId, termId])
+  @@map("term_results")
+}
+
+/// Existe enquanto o período da turma está fechado. A reabertura fica na auditoria.
+model PeriodClosing {
+  tenantId     String   @map("tenant_id") @db.Uuid
+  classGroupId String   @map("class_group_id") @db.Uuid
+  termId       String   @map("term_id") @db.Uuid
+  closedAt     DateTime @default(now()) @map("closed_at") @db.Timestamptz
+
+  classGroup ClassGroup @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+  term       Term       @relation(fields: [tenantId, termId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([classGroupId, termId])
+  @@map("period_closings")
+}
+
+/// Histórico de reaberturas, com o motivo.
+model PeriodReopening {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  classGroupId String   @map("class_group_id") @db.Uuid
+  termId       String   @map("term_id") @db.Uuid
+  reason       String
+  actorUserId  String   @map("actor_user_id")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([classGroupId, termId])
+  @@map("period_reopenings")
 }

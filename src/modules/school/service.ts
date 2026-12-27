@@ -5,7 +5,13 @@ import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
 import { can, type Permission } from "@/modules/identity/permissions";
 import { countSchoolDays, findTermProblem, TERM_COUNT } from "./calendar";
-import { academicYearSchema, calendarDaySchema, schoolSchema, termsSchema } from "./schemas";
+import {
+  academicYearSchema,
+  calendarDaySchema,
+  schoolSchema,
+  termsSchema,
+  assessmentRulesSchema,
+} from "./schemas";
 
 const notFound = () => new DomainError("not_found", "Registro não encontrado.");
 
@@ -156,5 +162,16 @@ export async function removeCalendarDay(actor: Actor, dayId: string) {
     await requireAcademicYear(tx, actor, "school.configure", day.academicYearId);
     await tx.calendarDay.delete({ where: { id: dayId } });
     await recordAction(tx, actor, "calendar_day.removed", "CalendarDay", dayId);
+  });
+}
+
+/* Média mínima, frequência mínima e média do exame valem por ano letivo. */
+export async function saveAssessmentRules(actor: Actor, yearId: string, input: unknown) {
+  authorize(actor, "school.configure");
+  const data = assessmentRulesSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    await requireAcademicYear(tx, actor, "school.configure", yearId);
+    await tx.academicYear.update({ where: { id: yearId }, data });
+    await recordAction(tx, actor, "academic_year.rules_updated", "AcademicYear", yearId);
   });
 }

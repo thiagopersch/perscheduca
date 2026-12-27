@@ -4,9 +4,11 @@ import { authorize, authorizeSchool, schoolScope, type Actor } from "@/lib/autho
 import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
 import type { Permission } from "@/modules/identity/permissions";
+import { getUserEmail } from "@/modules/identity/service";
 import { requireAcademicYear } from "@/modules/school/service";
 import {
   assignmentSchema,
+  attendanceModeSchema,
   classGroupSchema,
   classGroupUpdateSchema,
   courseSchema,
@@ -333,5 +335,87 @@ export async function unassignTeacher(actor: Actor, classGroupId: string, subjec
     await requireClassGroup(tx, actor, "school.configure", classGroupId);
     await tx.teachingAssignment.deleteMany({ where: { classGroupId, subjectId } });
     await recordAction(tx, actor, "teaching.unassigned", "ClassGroup", classGroupId, { subjectId });
+  });
+}
+
+const classContext = {
+  academicYear: { include: { school: true, terms: { orderBy: { number: "asc" } } } },
+  gradeLevel: true,
+} as const;
+
+/* Cadastro de professor ligado à pessoa que está usando o sistema. */
+async function teacherOf(tx: TenantTransaction, email: string | null) {
+  if (!email) return null;
+  return tx.teacher.findFirst({ where: { email: { equals: email, mode: "insensitive" } } });
+}
+
+/*
+ * Quem lança chamada e nota: o professor da turma (e da disciplina, quando ela
+ * é informada) ou a direção da escola, para corrigir.
+ */
+export async function requireTeaching(
+  tx: TenantTransaction,
+  actor: Actor,
+  email: string | null,
+  classGroupId: string,
+  subjectId: string | null,
+) {
+  if (actor.role !== "TEACHER") {
+    await requireClassGroup(tx, actor, "gradebook.correct", classGroupId);
+  } else {
+    authorize(actor, "gradebook.write");
+    const teacher = await teacherOf(tx, email);
+    const assignment =
+      teacher &&
+      (await tx.teachingAssignment.findFirst({
+        where: { classGroupId, teacherId: teacher.id, subjectId: subjectId ?? undefined },
+      }));
+    if (!assignment) throw new DomainError("forbidden", "Esta turma não está atribuída a você.");
+  }
+  const group = await tx.classGroup.findUnique({
+    where: { id: classGroupId },
+    include: classContext,
+  });
+  if (!group) throw notFound();
+  return group;
+}
+
+/* Turmas e disciplinas do professor, para a tela inicial. */
+export async function listMyAssignments(actor: Actor) {
+  authorize(actor, "gradebook.write");
+  const email = await getUserEmail(actor.userId);
+  return withTenant(actor.tenantId, async (tx) => {
+    const teacher = await teacherOf(tx, email);
+    if (!teacher) return [];
+    return tx.teachingAssignment.findMany({
+      where: { teacherId: teacher.id },
+      include: { subject: true, classGroup: { include: classContext } },
+      orderBy: [{ classGroup: { name: "asc" } }, { subject: { name: "asc" } }],
+    });
+  });
+}
+
+export function termOfDate<T extends { startsOn: Date; endsOn: Date }>(terms: T[], date: Date): T {
+  const term = terms.find((item) => date >= item.startsOn && date <= item.endsOn);
+  if (!term) throw new DomainError("outside_term", "A data não está em nenhum período letivo.");
+  return term;
+}
+
+/* Período fechado não aceita alteração sem reabertura. */
+export async function requireOpenTerm(tx: TenantTransaction, classGroupId: string, termId: string) {
+  const closing = await tx.periodClosing.findUnique({
+    where: { classGroupId_termId: { classGroupId, termId } },
+  });
+  if (closing) {
+    throw new DomainError("period_closed", "Este período está fechado. Peça a reabertura.");
+  }
+}
+
+export async function setAttendanceMode(actor: Actor, gradeLevelId: string, input: unknown) {
+  authorize(actor, "catalog.manage");
+  const { attendanceMode } = attendanceModeSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    await tx.gradeLevel.update({ where: { id: gradeLevelId }, data: { attendanceMode } });
+    await recordAction(tx, actor, "grade_level.attendance_mode", "GradeLevel", gradeLevelId);
   });
 }

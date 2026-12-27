@@ -37,3 +37,8 @@ export async function findInvitationTenant(tokenHash: string): Promise<string | 
   `;
   return rows[0]?.tenant_id ?? null;
 }
+
+export async function findUserEmail(userId: string) {
+  const user = await getDb().user.findUnique({ where: { id: userId }, select: { email: true } });
+  return user?.email ?? null;
+}

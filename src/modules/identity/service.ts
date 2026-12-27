@@ -298,3 +298,8 @@ export async function acceptInvitation(
 
   return { email, createdAccount: account !== null };
 }
+
+/* O professor é reconhecido pelo e-mail do cadastro, comprovado pelo convite. */
+export async function getUserEmail(userId: string): Promise<string | null> {
+  return repository.findUserEmail(userId);
+}

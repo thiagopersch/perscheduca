@@ -486,3 +486,53 @@ export async function findTransferredStudent(actor: Actor, input: unknown) {
     return student;
   });
 }
+
+/*
+ * Quem está na turma numa data: entrou até ela (matrícula ou troca de turma) e
+ * ainda não tinha saído. Transferido sai da chamada a partir da data.
+ */
+export async function listRoll(tx: TenantTransaction, classGroupId: string, date: Date) {
+  const enrollments = await tx.enrollment.findMany({
+    where: {
+      classGroupId,
+      startedOn: { lte: date },
+      OR: [{ status: "ACTIVE" }, { endedOn: { gt: date } }],
+    },
+    include: rosterInclude,
+    orderBy: { student: { name: "asc" } },
+  });
+  return enrollments.map(toRosterEntry).filter((entry) => entry.joinedOn <= date);
+}
+
+/* Alunos com matrícula ativa na turma, com a data em que entraram nela. */
+export async function listActiveRoster(tx: TenantTransaction, classGroupId: string) {
+  const enrollments = await tx.enrollment.findMany({
+    where: { classGroupId, status: "ACTIVE" },
+    include: rosterInclude,
+    orderBy: { student: { name: "asc" } },
+  });
+  return enrollments.map(toRosterEntry);
+}
+
+const rosterInclude = {
+  student: { select: { id: true, name: true } },
+  history: {
+    where: { event: { in: ["ENROLLED" as const, "CLASS_CHANGED" as const] } },
+    orderBy: { createdAt: "desc" as const },
+    take: 1,
+  },
+};
+
+function toRosterEntry(enrollment: {
+  id: string;
+  startedOn: Date;
+  student: { id: string; name: string };
+  history: { effectiveOn: Date }[];
+}) {
+  return {
+    enrollmentId: enrollment.id,
+    studentId: enrollment.student.id,
+    name: enrollment.student.name,
+    joinedOn: enrollment.history[0]?.effectiveOn ?? enrollment.startedOn,
+  };
+}

@@ -29,3 +29,9 @@ export const calendarDaySchema = z.object({
   kind: z.enum(["HOLIDAY", "RECESS", "EXTRA_SCHOOL_DAY"], "Escolha o tipo."),
   description: name,
 });
+
+export const assessmentRulesSchema = z.object({
+  passingAverage: z.coerce.number("Informe a média.").min(0).max(10),
+  minimumAttendance: z.coerce.number("Informe a frequência.").int().min(0).max(100),
+  examPassingAverage: z.coerce.number("Informe a média do exame.").min(0).max(10),
+});
