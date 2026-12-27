@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Valores descartáveis, válidos só dentro do job.
+  DB_OWNER_PASSWORD: ci-owner
+  DB_APP_PASSWORD: ci-app
+  DATABASE_URL: postgresql://persch_app:ci-app@localhost:5432/persch
+  MIGRATION_DATABASE_URL: postgresql://persch_owner:ci-owner@localhost:5432/persch
+  TEST_DATABASE_URL: postgresql://persch_app:ci-app@localhost:5432/persch_test
+  TEST_MIGRATION_DATABASE_URL: postgresql://persch_owner:ci-owner@localhost:5432/persch_test
+  BETTER_AUTH_SECRET: ci-somente-para-teste-0000000000000000
+  BETTER_AUTH_URL: http://localhost:3000
+  SMTP_URL: smtp://localhost:1025
+  MAIL_FROM: nao-responda@persch.test
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: ci-postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 3s
+          --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Criar usuários do banco
+        run: sh docker/postgres/init/01-roles.sh
+        env:
+          PGHOST: localhost
+          PGPASSWORD: ci-postgres
+      - run: npm ci
+      - run: npm run db:deploy
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
