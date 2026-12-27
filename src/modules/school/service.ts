@@ -76,6 +76,17 @@ export async function requireAcademicYear(
   return year;
 }
 
+export async function listAcademicYears(actor: Actor) {
+  authorize(actor, "school.configure");
+  return withTenant(actor.tenantId, (tx) =>
+    tx.academicYear.findMany({
+      where: { schoolId: schoolScope(actor) },
+      include: { school: true },
+      orderBy: [{ year: "desc" }, { school: { name: "asc" } }],
+    }),
+  );
+}
+
 export async function getAcademicYear(actor: Actor, yearId: string) {
   authorize(actor, "school.configure");
   return withTenant(actor.tenantId, async (tx) => {

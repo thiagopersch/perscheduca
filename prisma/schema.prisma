@@ -237,6 +237,8 @@ model AcademicYear {
   days       CalendarDay[]
   curriculum Curriculum[]
 
+  classGroups ClassGroup[]
+
   @@unique([tenantId, id])
   @@unique([schoolId, year])
   @@map("academic_years")
@@ -294,6 +296,8 @@ model GradeLevel {
   course     Course       @relation(fields: [tenantId, courseId], references: [tenantId, id], onDelete: Restrict)
   curriculum Curriculum[]
 
+  classGroups ClassGroup[]
+
   @@unique([tenantId, id])
   @@unique([courseId, name])
   @@map("grade_levels")
@@ -307,6 +311,8 @@ model Subject {
   tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   curriculum Curriculum[]
   teachers   TeacherSubject[]
+
+  assignments TeachingAssignment[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, name])
@@ -344,6 +350,8 @@ model Student {
   tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   school    School            @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Restrict)
   guardians StudentGuardian[]
+
+  enrollments Enrollment[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, cpf])
@@ -401,6 +409,8 @@ model Teacher {
   schools  TeacherSchool[]
   subjects TeacherSubject[]
 
+  assignments TeachingAssignment[]
+
   @@unique([tenantId, id])
   @@unique([tenantId, email])
   @@map("teachers")
@@ -428,4 +438,103 @@ model TeacherSubject {
 
   @@id([teacherId, subjectId])
   @@map("teacher_subjects")
+}
+
+enum Shift {
+  MORNING
+  AFTERNOON
+  EVENING
+  FULL_TIME
+
+  @@map("shift")
+}
+
+model ClassGroup {
+  id             String @id @default(uuid()) @db.Uuid
+  tenantId       String @map("tenant_id") @db.Uuid
+  academicYearId String @map("academic_year_id") @db.Uuid
+  gradeLevelId   String @map("grade_level_id") @db.Uuid
+  name           String
+  shift          Shift
+  capacity       Int
+
+  academicYear AcademicYear         @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Restrict)
+  gradeLevel   GradeLevel           @relation(fields: [tenantId, gradeLevelId], references: [tenantId, id], onDelete: Restrict)
+  assignments  TeachingAssignment[]
+  enrollments  Enrollment[]
+
+  @@unique([tenantId, id])
+  @@unique([academicYearId, name])
+  @@map("class_groups")
+}
+
+/// Um professor por disciplina em cada turma.
+model TeachingAssignment {
+  tenantId     String @map("tenant_id") @db.Uuid
+  classGroupId String @map("class_group_id") @db.Uuid
+  subjectId    String @map("subject_id") @db.Uuid
+  teacherId    String @map("teacher_id") @db.Uuid
+
+  classGroup ClassGroup @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Cascade)
+  subject    Subject    @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+  teacher    Teacher    @relation(fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([classGroupId, subjectId])
+  @@map("teaching_assignments")
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  TRANSFERRED
+  CANCELLED
+
+  @@map("enrollment_status")
+}
+
+/// Só uma matrícula ativa por aluno e ano na rede: índice parcial na migration.
+model Enrollment {
+  id           String           @id @default(uuid()) @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  studentId    String           @map("student_id") @db.Uuid
+  classGroupId String           @map("class_group_id") @db.Uuid
+  year         Int
+  status       EnrollmentStatus @default(ACTIVE)
+  startedOn    DateTime         @map("started_on") @db.Date
+  endedOn      DateTime?        @map("ended_on") @db.Date
+
+  student    Student             @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Restrict)
+  classGroup ClassGroup          @relation(fields: [tenantId, classGroupId], references: [tenantId, id], onDelete: Restrict)
+  history    EnrollmentHistory[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, studentId])
+  @@index([classGroupId, status])
+  @@map("enrollments")
+}
+
+enum EnrollmentEvent {
+  ENROLLED
+  CLASS_CHANGED
+  TRANSFERRED
+  CANCELLED
+
+  @@map("enrollment_event")
+}
+
+/// Somente inclusão. Os nomes das turmas são copiados para o histórico não mudar depois.
+model EnrollmentHistory {
+  id           String          @id @default(uuid()) @db.Uuid
+  tenantId     String          @map("tenant_id") @db.Uuid
+  enrollmentId String          @map("enrollment_id") @db.Uuid
+  event        EnrollmentEvent
+  className    String          @map("class_name")
+  effectiveOn  DateTime        @map("effective_on") @db.Date
+  reason       String?
+  actorUserId  String          @map("actor_user_id")
+  createdAt    DateTime        @default(now()) @map("created_at") @db.Timestamptz
+
+  enrollment Enrollment @relation(fields: [tenantId, enrollmentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, enrollmentId])
+  @@map("enrollment_history")
 }

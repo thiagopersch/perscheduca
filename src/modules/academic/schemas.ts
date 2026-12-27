@@ -31,3 +31,35 @@ export const teacherSchema = z.object({
   schoolIds: z.array(z.uuid()).min(1, "Escolha pelo menos uma escola."),
   subjectIds: z.array(z.uuid()).default([]),
 });
+
+export const SHIFTS = {
+  MORNING: "Manhã",
+  AFTERNOON: "Tarde",
+  EVENING: "Noite",
+  FULL_TIME: "Integral",
+} as const;
+
+export type Shift = keyof typeof SHIFTS;
+
+const capacity = z.coerce
+  .number("Informe a capacidade.")
+  .int("Informe um número inteiro.")
+  .min(1, "Informe a capacidade.")
+  .max(200, "Use no máximo 200.");
+
+const shift = z.enum(Object.keys(SHIFTS) as [Shift, ...Shift[]], "Escolha o turno.");
+
+export const classGroupSchema = z.object({
+  academicYearId: z.uuid("Escolha a escola e o ano."),
+  gradeLevelId: z.uuid("Escolha a série."),
+  name,
+  shift,
+  capacity,
+});
+
+export const classGroupUpdateSchema = z.object({ name, shift, capacity });
+
+export const assignmentSchema = z.object({
+  subjectId: z.uuid("Escolha a disciplina."),
+  teacherId: z.uuid("Escolha o professor."),
+});

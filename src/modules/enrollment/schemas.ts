@@ -34,3 +34,35 @@ export const guardianSchema = z.object({
   phone: optionalText,
   email: optionalEmail,
 });
+
+export const ENROLLMENT_EVENTS = {
+  ENROLLED: "Matrícula",
+  CLASS_CHANGED: "Troca de turma",
+  TRANSFERRED: "Transferência (saída)",
+  CANCELLED: "Cancelamento",
+} as const;
+
+export const enrollSchema = z.object({
+  classGroupId: z.uuid("Escolha a turma."),
+  studentIds: z
+    .array(z.uuid())
+    .min(1, "Escolha pelo menos um aluno.")
+    .max(200, "Use no máximo 200."),
+  effectiveOn: isoDate,
+});
+
+export const classChangeSchema = z.object({
+  classGroupId: z.uuid("Escolha a turma."),
+  effectiveOn: isoDate,
+  reason: name,
+});
+
+export const exitSchema = z.object({
+  kind: z.enum(["TRANSFERRED", "CANCELLED"], "Escolha o tipo."),
+  effectiveOn: isoDate,
+  reason: name,
+});
+
+export const lookupSchema = z.object({
+  document: z.string().trim().min(1, "Informe o CPF ou o código.").max(150),
+});

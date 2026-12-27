@@ -4,8 +4,16 @@ import { recordAction } from "@/lib/audit";
 import { authorize, authorizeSchool, schoolScope, type Actor } from "@/lib/authorization";
 import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
+import { lockClassGroup, requireClassGroup } from "@/modules/academic/service";
 import { readRows, studentKeys, validateRows, type LineError, type ParsedRow } from "./import";
-import { guardianSchema, studentSchema } from "./schemas";
+import {
+  classChangeSchema,
+  enrollSchema,
+  exitSchema,
+  guardianSchema,
+  lookupSchema,
+  studentSchema,
+} from "./schemas";
 
 export const PAGE_SIZE = 25;
 
@@ -18,9 +26,18 @@ export async function listStudents(
   authorize(actor, "enrollment.manage");
   if (filter.schoolId) authorizeSchool(actor, "enrollment.manage", filter.schoolId);
   const query = filter.query?.trim();
+  const digits = query?.replace(/[.\-\s]/g, "") ?? "";
   const where = {
     schoolId: filter.schoolId ?? schoolScope(actor),
-    ...(query ? { name: { contains: query, mode: "insensitive" as const } } : {}),
+    ...(query
+      ? {
+          OR: [
+            { name: { contains: query, mode: "insensitive" as const } },
+            { code: { equals: query, mode: "insensitive" as const } },
+            ...(/^\d{11}$/.test(digits) ? [{ cpf: digits }] : []),
+          ],
+        }
+      : {}),
   };
   const page = Math.max(1, Math.trunc(filter.page ?? 1) || 1);
 
@@ -32,7 +49,18 @@ export async function listStudents(
       orderBy: [{ name: "asc" }, { id: "asc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: { id: true, name: true, birthDate: true, school: { select: { name: true } } },
+      select: {
+        id: true,
+        name: true,
+        birthDate: true,
+        school: { select: { name: true } },
+        enrollments: {
+          where: { status: "ACTIVE" },
+          orderBy: { year: "desc" },
+          take: 1,
+          select: { year: true, classGroup: { select: { name: true } } },
+        },
+      },
     }),
   }));
 }
@@ -68,7 +96,16 @@ export async function updateStudent(actor: Actor, studentId: string, input: unkn
   const data = studentSchema.parse(input);
   authorizeSchool(actor, "enrollment.manage", data.schoolId);
   await withTenant(actor.tenantId, async (tx) => {
-    await requireStudent(tx, actor, studentId);
+    const student = await requireStudent(tx, actor, studentId);
+    if (
+      student.schoolId !== data.schoolId &&
+      (await tx.enrollment.count({ where: { studentId, status: "ACTIVE" } }))
+    ) {
+      throw new DomainError(
+        "has_enrollment",
+        "O aluno tem matrícula ativa. Registre a transferência antes de mudar de escola.",
+      );
+    }
     await tx.student.update({ where: { id: studentId }, data });
     await recordAction(tx, actor, "student.updated", "Student", studentId);
   });
@@ -201,4 +238,251 @@ export async function importStudents(
     },
     { timeout: 60_000 },
   );
+}
+
+/*
+ * Saiu por transferência e ainda não foi recebido: é o último evento do
+ * histórico. As datas das matrículas podem empatar, o registro não.
+ */
+async function wasReleased(tx: TenantTransaction, studentId: string) {
+  const last = await tx.enrollmentHistory.findFirst({
+    where: { enrollment: { studentId } },
+    orderBy: { createdAt: "desc" },
+  });
+  return last?.event === "TRANSFERRED";
+}
+
+/*
+ * Ficha do aluno com o histórico. Quem já teve o aluno e não o tem mais vê
+ * apenas nome, nascimento e o que aconteceu nas suas escolas.
+ */
+export async function getStudentRecord(actor: Actor, studentId: string) {
+  authorize(actor, "enrollment.manage");
+  const scope = schoolScope(actor);
+  return withTenant(actor.tenantId, async (tx) => {
+    const found = await tx.student.findUnique({
+      where: { id: studentId },
+      select: { id: true, name: true, birthDate: true, schoolId: true },
+    });
+    if (!found) throw notFound();
+    const current = !scope || scope.in.includes(found.schoolId);
+    const enrollments = await tx.enrollment.findMany({
+      where: {
+        studentId,
+        ...(current ? {} : { classGroup: { academicYear: { schoolId: scope } } }),
+      },
+      include: {
+        classGroup: { include: { academicYear: { include: { school: true } } } },
+        history: { orderBy: { createdAt: "asc" } },
+      },
+      orderBy: [{ year: "desc" }, { startedOn: "desc" }],
+    });
+    if (!current && enrollments.length === 0) throw notFound();
+    return {
+      ...found,
+      student: current ? await requireStudent(tx, actor, studentId) : null,
+      enrollments,
+    };
+  });
+}
+
+/* Alunos da escola da turma que não têm matrícula ativa no ano dela. */
+export async function listCandidates(
+  actor: Actor,
+  classGroupId: string,
+  filter: { previousClassId?: string } = {},
+) {
+  authorize(actor, "enrollment.manage");
+  return withTenant(actor.tenantId, async (tx) => {
+    const group = await requireClassGroup(tx, actor, "enrollment.manage", classGroupId);
+    const { schoolId, year } = group.academicYear;
+    const previousClasses = await tx.classGroup.findMany({
+      where: { academicYear: { schoolId, year: year - 1 } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+    const students = await tx.student.findMany({
+      where: {
+        schoolId,
+        enrollments: { none: { year, status: "ACTIVE" } },
+        ...(filter.previousClassId
+          ? {
+              AND: {
+                enrollments: {
+                  some: { classGroupId: filter.previousClassId, status: "ACTIVE" },
+                },
+              },
+            }
+          : {}),
+      },
+      select: { id: true, name: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: 200,
+    });
+    return { students, previousClasses };
+  });
+}
+
+function checkDate(date: Date, year: number) {
+  const dateYear = date.getUTCFullYear();
+  /* A matrícula costuma ser feita no fim do ano anterior. */
+  if (dateYear !== year && dateYear !== year - 1) {
+    throw new DomainError("invalid_date", `Use uma data de ${year - 1} ou ${year}.`);
+  }
+}
+
+async function requireVacancies(
+  tx: TenantTransaction,
+  group: { id: string; capacity: number },
+  needed: number,
+) {
+  await lockClassGroup(tx, group.id);
+  /* A capacidade é relida depois da trava. */
+  const { capacity } = await tx.classGroup.findUniqueOrThrow({ where: { id: group.id } });
+  const occupied = await tx.enrollment.count({
+    where: { classGroupId: group.id, status: "ACTIVE" },
+  });
+  const free = capacity - occupied;
+  if (needed > free) {
+    throw new DomainError("class_full", `A turma tem ${free} vaga(s) livre(s).`);
+  }
+}
+
+/* Matricula um ou vários alunos: ou todos entram, ou nenhum. */
+export async function enrollStudents(actor: Actor, input: unknown) {
+  authorize(actor, "enrollment.manage");
+  const { classGroupId, studentIds, effectiveOn } = enrollSchema.parse(input);
+  const ids = [...new Set(studentIds)];
+
+  return withTenant(
+    actor.tenantId,
+    async (tx) => {
+      const group = await requireClassGroup(tx, actor, "enrollment.manage", classGroupId);
+      const { schoolId, year } = group.academicYear;
+      checkDate(effectiveOn, year);
+      await requireVacancies(tx, group, ids.length);
+
+      const students = await tx.student.findMany({
+        where: { id: { in: ids } },
+        include: { enrollments: true },
+      });
+      if (students.length !== ids.length) throw notFound();
+
+      for (const student of students) {
+        if (student.enrollments.some((item) => item.year === year && item.status === "ACTIVE")) {
+          throw new DomainError("duplicate", `Há aluno que já tem matrícula ativa em ${year}.`);
+        }
+        if (student.schoolId !== schoolId) {
+          /* Só recebe de outra escola quem foi liberado por transferência. */
+          if (!(await wasReleased(tx, student.id))) throw notFound();
+          await tx.student.update({ where: { id: student.id }, data: { schoolId } });
+        }
+        const enrollment = await tx.enrollment.create({
+          data: {
+            tenantId: actor.tenantId,
+            studentId: student.id,
+            classGroupId,
+            year,
+            startedOn: effectiveOn,
+          },
+        });
+        await addHistory(tx, actor, enrollment.id, "ENROLLED", group.name, effectiveOn);
+        await recordAction(tx, actor, "enrollment.created", "Enrollment", enrollment.id);
+      }
+      return ids.length;
+    },
+    { timeout: 60_000 },
+  );
+}
+
+async function addHistory(
+  tx: TenantTransaction,
+  actor: Actor,
+  enrollmentId: string,
+  event: "ENROLLED" | "CLASS_CHANGED" | "TRANSFERRED" | "CANCELLED",
+  className: string,
+  effectiveOn: Date,
+  reason: string | null = null,
+) {
+  await tx.enrollmentHistory.create({
+    data: {
+      tenantId: actor.tenantId,
+      enrollmentId,
+      event,
+      className,
+      effectiveOn,
+      reason,
+      actorUserId: actor.userId,
+    },
+  });
+}
+
+async function requireActiveEnrollment(
+  tx: TenantTransaction,
+  actor: Actor,
+  enrollmentId: string,
+  effectiveOn: Date,
+) {
+  const enrollment = await tx.enrollment.findUnique({ where: { id: enrollmentId } });
+  if (!enrollment) throw new DomainError("not_found", "Matrícula não encontrada.");
+  const group = await requireClassGroup(tx, actor, "enrollment.manage", enrollment.classGroupId);
+  if (enrollment.status !== "ACTIVE") {
+    throw new DomainError("not_active", "Esta matrícula já foi encerrada.");
+  }
+  checkDate(effectiveOn, enrollment.year);
+  if (effectiveOn < enrollment.startedOn) {
+    throw new DomainError("invalid_date", "A data é anterior à matrícula.");
+  }
+  return { enrollment, group };
+}
+
+export async function changeClass(actor: Actor, enrollmentId: string, input: unknown) {
+  authorize(actor, "enrollment.manage");
+  const { classGroupId, effectiveOn, reason } = classChangeSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    const { group } = await requireActiveEnrollment(tx, actor, enrollmentId, effectiveOn);
+    const target = await requireClassGroup(tx, actor, "enrollment.manage", classGroupId);
+    if (target.id === group.id || target.academicYearId !== group.academicYearId) {
+      throw new DomainError("invalid_class", "Escolha outra turma da mesma escola e ano.");
+    }
+    await requireVacancies(tx, target, 1);
+    await tx.enrollment.update({ where: { id: enrollmentId }, data: { classGroupId } });
+    await addHistory(tx, actor, enrollmentId, "CLASS_CHANGED", target.name, effectiveOn, reason);
+    await recordAction(tx, actor, "enrollment.class_changed", "Enrollment", enrollmentId);
+  });
+}
+
+/* Transferência (saída) ou cancelamento. O histórico continua. */
+export async function closeEnrollment(actor: Actor, enrollmentId: string, input: unknown) {
+  authorize(actor, "enrollment.manage");
+  const { kind, effectiveOn, reason } = exitSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    const { group } = await requireActiveEnrollment(tx, actor, enrollmentId, effectiveOn);
+    const { count } = await tx.enrollment.updateMany({
+      where: { id: enrollmentId, status: "ACTIVE" },
+      data: { status: kind, endedOn: effectiveOn },
+    });
+    if (count === 0) throw new DomainError("not_active", "Esta matrícula já foi encerrada.");
+    await addHistory(tx, actor, enrollmentId, kind, group.name, effectiveOn, reason);
+    await recordAction(tx, actor, `enrollment.${kind.toLowerCase()}`, "Enrollment", enrollmentId);
+  });
+}
+
+/*
+ * Acha, pelo CPF ou código exato, um aluno liberado por transferência em outra
+ * escola. Devolve só nome e nascimento, e a consulta fica na auditoria.
+ */
+export async function findTransferredStudent(actor: Actor, input: unknown) {
+  authorize(actor, "enrollment.manage");
+  const { document } = lookupSchema.parse(input);
+  const digits = document.replace(/\D/g, "");
+  return withTenant(actor.tenantId, async (tx) => {
+    const student = await tx.student.findFirst({
+      where: { OR: [{ code: document }, ...(digits.length === 11 ? [{ cpf: digits }] : [])] },
+      select: { id: true, name: true, birthDate: true },
+    });
+    if (!student || !(await wasReleased(tx, student.id))) return null;
+    await recordAction(tx, actor, "student.looked_up", "Student", student.id);
+    return student;
+  });
 }

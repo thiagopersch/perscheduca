@@ -3,8 +3,12 @@ import { recordAction } from "@/lib/audit";
 import { authorize, authorizeSchool, schoolScope, type Actor } from "@/lib/authorization";
 import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
+import type { Permission } from "@/modules/identity/permissions";
 import { requireAcademicYear } from "@/modules/school/service";
 import {
+  assignmentSchema,
+  classGroupSchema,
+  classGroupUpdateSchema,
   courseSchema,
   curriculumSchema,
   gradeLevelSchema,
@@ -89,6 +93,15 @@ export async function removeCurriculumItem(actor: Actor, itemId: string) {
     const item = await tx.curriculum.findUnique({ where: { id: itemId } });
     if (!item) throw notFound();
     await requireAcademicYear(tx, actor, "school.configure", item.academicYearId);
+    const assigned = await tx.teachingAssignment.count({
+      where: {
+        subjectId: item.subjectId,
+        classGroup: { academicYearId: item.academicYearId, gradeLevelId: item.gradeLevelId },
+      },
+    });
+    if (assigned) {
+      throw new DomainError("in_use", "Há professor atribuído a essa disciplina em uma turma.");
+    }
     await tx.curriculum.delete({ where: { id: itemId } });
     await recordAction(tx, actor, "curriculum.removed", "Curriculum", itemId);
   });
@@ -162,9 +175,163 @@ export async function updateTeacher(actor: Actor, teacherId: string, input: unkn
     });
     if (!found) throw notFound();
     await tx.teacher.update({ where: { id: teacherId }, data });
+    /* Não dá para sair de uma escola onde ainda há aulas atribuídas. */
+    const removed = await tx.teachingAssignment.count({
+      where: {
+        teacherId,
+        classGroup: {
+          academicYear: {
+            AND: [{ schoolId: { notIn: schoolIds } }, { schoolId: schoolScope(actor) }],
+          },
+        },
+      },
+    });
+    if (removed) {
+      throw new DomainError("in_use", "Retire as aulas atribuídas antes de tirar a escola.");
+    }
     /* Vínculos com escolas que a pessoa não administra são preservados. */
     await tx.teacherSchool.deleteMany({ where: { teacherId, schoolId: schoolScope(actor) } });
     await setLinks(tx, actor.tenantId, teacherId, schoolIds, subjectIds);
     await recordAction(tx, actor, "teacher.updated", "Teacher", teacherId);
+  });
+}
+
+/* Carrega a turma e confere o acesso à escola dela. */
+export async function requireClassGroup(
+  tx: TenantTransaction,
+  actor: Actor,
+  permission: Permission,
+  classGroupId: string,
+) {
+  const group = await tx.classGroup.findUnique({
+    where: { id: classGroupId },
+    include: { academicYear: { include: { school: true } }, gradeLevel: true },
+  });
+  if (!group) throw notFound();
+  authorizeSchool(actor, permission, group.academicYear.schoolId);
+  return group;
+}
+
+const occupancy = { _count: { select: { enrollments: { where: { status: "ACTIVE" } } } } } as const;
+
+/* A secretaria consulta as turmas para matricular. */
+export async function listClassGroups(actor: Actor) {
+  authorize(actor, "enrollment.manage");
+  return withTenant(actor.tenantId, (tx) =>
+    tx.classGroup.findMany({
+      where: { academicYear: { schoolId: schoolScope(actor) } },
+      include: { academicYear: { include: { school: true } }, gradeLevel: true, ...occupancy },
+      orderBy: [
+        { academicYear: { year: "desc" } },
+        { academicYear: { school: { name: "asc" } } },
+        { name: "asc" },
+      ],
+    }),
+  );
+}
+
+export async function getClassGroup(actor: Actor, classGroupId: string) {
+  authorize(actor, "enrollment.manage");
+  return withTenant(actor.tenantId, async (tx) => {
+    const group = await requireClassGroup(tx, actor, "enrollment.manage", classGroupId);
+    const { academicYearId, gradeLevelId } = group;
+    const curriculum = await tx.curriculum.findMany({
+      where: { academicYearId, gradeLevelId },
+      include: { subject: true },
+      orderBy: { subject: { name: "asc" } },
+    });
+    const assignments = await tx.teachingAssignment.findMany({
+      where: { classGroupId },
+      include: { teacher: true, subject: true },
+      orderBy: { subject: { name: "asc" } },
+    });
+    const teachers = await tx.teacher.findMany({
+      where: { schools: { some: { schoolId: group.academicYear.schoolId } } },
+      orderBy: { name: "asc" },
+    });
+    const enrollments = await tx.enrollment.findMany({
+      where: { classGroupId, status: "ACTIVE" },
+      include: { student: { select: { id: true, name: true } } },
+      orderBy: { student: { name: "asc" } },
+    });
+    return {
+      ...group,
+      subjects: curriculum.map((item) => item.subject),
+      assignments,
+      teachers,
+      enrollments,
+    };
+  });
+}
+
+export async function createClassGroup(actor: Actor, input: unknown) {
+  authorize(actor, "school.configure");
+  const data = classGroupSchema.parse(input);
+  return withTenant(actor.tenantId, async (tx) => {
+    await requireAcademicYear(tx, actor, "school.configure", data.academicYearId);
+    const group = await tx.classGroup.create({ data: { ...data, tenantId: actor.tenantId } });
+    await recordAction(tx, actor, "class_group.created", "ClassGroup", group.id);
+    return group;
+  });
+}
+
+/* Trava a turma até o fim da transação, para duas matrículas não disputarem a mesma vaga. */
+export async function lockClassGroup(tx: TenantTransaction, classGroupId: string) {
+  await tx.$queryRaw`select id from class_groups where id = ${classGroupId}::uuid for update`;
+}
+
+export async function updateClassGroup(actor: Actor, classGroupId: string, input: unknown) {
+  authorize(actor, "school.configure");
+  const data = classGroupUpdateSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    await requireClassGroup(tx, actor, "school.configure", classGroupId);
+    await lockClassGroup(tx, classGroupId);
+    const occupied = await tx.enrollment.count({ where: { classGroupId, status: "ACTIVE" } });
+    if (data.capacity < occupied) {
+      throw new DomainError("class_full", `A turma já tem ${occupied} alunos.`);
+    }
+    await tx.classGroup.update({ where: { id: classGroupId }, data });
+    await recordAction(tx, actor, "class_group.updated", "ClassGroup", classGroupId, {
+      capacity: data.capacity,
+    });
+  });
+}
+
+export async function assignTeacher(actor: Actor, classGroupId: string, input: unknown) {
+  authorize(actor, "school.configure");
+  const { subjectId, teacherId } = assignmentSchema.parse(input);
+  await withTenant(actor.tenantId, async (tx) => {
+    const group = await requireClassGroup(tx, actor, "school.configure", classGroupId);
+    const { academicYearId, gradeLevelId } = group;
+    const inCurriculum = await tx.curriculum.count({
+      where: { academicYearId, gradeLevelId, subjectId },
+    });
+    if (!inCurriculum) {
+      throw new DomainError("not_in_curriculum", "A disciplina não está na matriz desta série.");
+    }
+    const inSchool = await tx.teacherSchool.count({
+      where: { teacherId, schoolId: group.academicYear.schoolId },
+    });
+    if (!inSchool) {
+      throw new DomainError("not_found", "O professor não está vinculado a esta escola.");
+    }
+    await tx.teachingAssignment.upsert({
+      where: { classGroupId_subjectId: { classGroupId, subjectId } },
+      create: { tenantId: actor.tenantId, classGroupId, subjectId, teacherId },
+      update: { teacherId },
+    });
+    await recordAction(tx, actor, "teaching.assigned", "ClassGroup", classGroupId, {
+      subjectId,
+      teacherId,
+    });
+  });
+}
+
+export async function unassignTeacher(actor: Actor, classGroupId: string, subjectId: string) {
+  authorize(actor, "school.configure");
+  await withTenant(actor.tenantId, async (tx) => {
+    await requireClassGroup(tx, actor, "school.configure", classGroupId);
+    await tx.teachingAssignment.deleteMany({ where: { classGroupId, subjectId } });
+    await recordAction(tx, actor, "teaching.unassigned", "ClassGroup", classGroupId, { subjectId });
   });
 }
