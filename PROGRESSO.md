@@ -42,7 +42,7 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 - O vínculo e o convite desses perfis passam a indicar as escolas. Sem escola vinculada, não há acesso.
 - O RLS separa redes, não escolas: o filtro por escola fica no `service.ts`, com teste provando que uma escola não acessa a outra.
 
-## Fase 1: cadastros (concluída, aguardando revisão)
+## Fase 1: cadastros (concluída)
 
 - [x] Escola, ano letivo, períodos e calendário
 - [x] Cursos, séries, disciplinas e matriz curricular
@@ -76,12 +76,35 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 - [ ] Na importação, mesmo nome e nascimento na mesma escola conta como aluno repetido. Está certo?
 - [ ] Um CPF de responsável já cadastrado é reaproveitado em qualquer escola da rede, e os dados digitados são ignorados. Está certo?
 
-## Fase 2: matrícula
+## Fase 2: matrícula (concluída, aguardando revisão)
 
-- [ ] Turmas, com capacidade
-- [ ] Atribuição de aulas aos professores (vinda da Fase 1)
-- [ ] Matrícula, enturmação em lote, transferência e cancelamento
-- [ ] Busca global por aluno
+- [x] Turmas, com capacidade
+- [x] Atribuição de aulas aos professores (vinda da Fase 1)
+- [x] Matrícula, enturmação em lote, transferência e cancelamento
+- [x] Busca global por aluno
+
+**Critério de pronto:** atendido. `src/modules/enrollment/enrollment.test.ts` prova que não há matrícula duplicada no mesmo ano, inclusive com pedidos simultâneos, e que cada mudança fica no histórico.
+
+### Decisões tomadas (confirmadas no plano da fase)
+
+- Uma matrícula ativa por aluno por ano na rede inteira, garantida por índice no banco.
+- Turma cheia bloqueia. Para abrir vaga, a direção aumenta a capacidade.
+- Na transferência, a origem registra a saída e o destino faz a nova matrícula, achando o aluno pelo CPF ou código.
+- Um professor por disciplina em cada turma.
+
+### Decisões tomadas durante a execução (a revisar)
+
+- A escola de origem continua vendo nome, nascimento e o histórico que aconteceu nela. Não vê responsáveis nem o que veio depois.
+- O aluno com matrícula ativa não muda de escola pela tela de cadastro.
+- A data da matrícula e das mudanças precisa ser do ano letivo ou do ano anterior.
+- O histórico guarda o nome da turma da época e não pode ser alterado nem apagado.
+
+### Ressalvas
+
+- Aluno sem CPF e sem código não pode ser recebido por outra escola: preencha um dos dois antes.
+- A lista para enturmar mostra até 200 alunos por vez.
+- Não há exclusão de turma.
+- A atribuição de aulas não exige que a disciplina esteja no cadastro do professor.
 
 ## Fase 3: professor
 

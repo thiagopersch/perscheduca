@@ -141,6 +141,65 @@ async function seedSchool(db: PrismaClient, tenantId: string) {
     })),
     skipDuplicates: true,
   });
+
+  await seedClass(db, tenantId, school.id, year.id, teacher.id);
+}
+
+/* Uma turma com os alunos de demonstração matriculados e uma aula atribuída. */
+async function seedClass(
+  db: PrismaClient,
+  tenantId: string,
+  schoolId: string,
+  academicYearId: string,
+  teacherId: string,
+) {
+  const grade = await db.gradeLevel.findFirstOrThrow({ where: { tenantId, name: "1º ano" } });
+  const name = "1º ano A";
+  const group =
+    (await db.classGroup.findFirst({ where: { academicYearId, name } })) ??
+    (await db.classGroup.create({
+      data: {
+        tenantId,
+        academicYearId,
+        gradeLevelId: grade.id,
+        name,
+        shift: "MORNING",
+        capacity: 30,
+      },
+    }));
+
+  const link = await db.teacherSubject.findFirst({ where: { teacherId } });
+  if (link) {
+    await db.teachingAssignment.createMany({
+      data: [{ tenantId, classGroupId: group.id, subjectId: link.subjectId, teacherId }],
+      skipDuplicates: true,
+    });
+  }
+
+  const admin = await db.user.findUniqueOrThrow({ where: { email: "admin@demo.test" } });
+  const students = await db.student.findMany({
+    where: { schoolId, code: { startsWith: "DEMO" }, enrollments: { none: {} } },
+  });
+  const effectiveOn = day("2027-02-01");
+  for (const student of students) {
+    await db.enrollment.create({
+      data: {
+        tenantId,
+        studentId: student.id,
+        classGroupId: group.id,
+        year: 2027,
+        startedOn: effectiveOn,
+        history: {
+          create: {
+            event: "ENROLLED",
+            className: group.name,
+            effectiveOn,
+            actorUserId: admin.id,
+          },
+        },
+      },
+    });
+  }
 }
 
 async function main() {
