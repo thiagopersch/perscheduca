@@ -24,7 +24,7 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 
 ### Ressalvas
 
-- O CI nunca rodou: o projeto ainda não tem repositório remoto.
+- O CI roda no GitHub a cada envio para `main` e em pull requests. Não inclui o teste ponta a ponta.
 - A regra "banco só por `withTenant()`" é garantida por `src/lib/architecture.test.ts`, não pelo ESLint.
 - O limite de tentativas fica em memória: vale para um único servidor.
 
@@ -237,7 +237,7 @@ As fases 3 a 8 foram implementadas. `npm run test:e2e` percorre matrícula, cham
 
 ### O que falta conferir
 
-- O CI nunca rodou: o repositório não tem remoto.
+- Teste ponta a ponta no CI: hoje só roda na máquina local.
 - Envio de push em aparelho real e abertura da chamada totalmente sem conexão.
 - Tempo de uma chamada com 35 alunos no celular.
 - Textos e campos do boletim, do histórico e da declaração, com a escola.
