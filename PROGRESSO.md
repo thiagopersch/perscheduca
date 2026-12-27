@@ -158,3 +158,17 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 - [ ] CRM de captação
 - [ ] API pública
 - [ ] Assistente com IA para pareceres
+
+## Plano do restante (pedido em 26/12/2026: implementar as fases seguintes sem parar, perguntando só em caso de dúvida)
+
+Cada fase termina com testes, lint, tipos, build, PROGRESSO.md atualizado e commit.
+
+1. **Fase 3:** ligar o professor ao login, regras de avaliação, chamada no celular, chamada offline (PWA e IndexedDB), notas com salvamento automático, médias, frequência, fechamento e reabertura.
+2. **Fase 4:** boletim, histórico e declarações em PDF, fila com pg-boss, teste ponta a ponta com Playwright, backup com teste de restauração.
+3. **Fase 5:** diário de classe, planejamento, grade de horários com conflito, ocorrências e painel da direção.
+4. **Fase 6:** portal da família, comunicados com confirmação de leitura, web push e e-mail, rematrícula online.
+5. **Fase 7:** planos, contratos, bolsas, mensalidades, provedor de pagamento, webhook e inadimplência.
+6. **Fase 8:** vagas e transferências na rede, Educacenso e frequência do Bolsa Família.
+7. **Fase 9:** nada sem um cliente pedindo, como diz o plano.
+
+Depende de algo de fora: conta no provedor de pagamento (Fase 7), conta oficial do WhatsApp (Fase 6), leiaute do INEP (Fase 8) e um servidor de hospedagem (Fase 4 em diante, para o backup real).
