@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { requireActor } from "@/lib/session";
 import { can, ROLE_HOME, ROLE_LABELS } from "@/modules/identity/permissions";
 import { listOpenInvitations } from "@/modules/identity/service";
+import { listSchools } from "@/modules/school/service";
 import { InviteForm } from "./invite-form";
 import { RevokeButton } from "./revoke-button";
 
@@ -17,11 +18,12 @@ export default async function Page() {
   const actor = await requireActor();
   if (!can(actor.role, "invitations.manage")) redirect(ROLE_HOME[actor.role]);
   const invitations = await listOpenInvitations(actor);
+  const schools = await listSchools(actor);
 
   return (
     <>
       <h1 className="text-xl font-semibold">Convites</h1>
-      <InviteForm />
+      <InviteForm schools={schools.map(({ id, name }) => ({ id, name }))} />
       <h2 className="font-semibold">Aguardando resposta</h2>
       {invitations.length === 0 ? (
         <EmptyState
@@ -37,7 +39,7 @@ export default async function Page() {
                   <div className="min-w-0">
                     <p className="font-medium break-all">{invitation.email}</p>
                     <p className="text-sm text-muted-foreground">
-                      {ROLE_LABELS[invitation.role]} ·{" "}
+                      {[ROLE_LABELS[invitation.role], ...invitation.schoolNames].join(" · ")} ·{" "}
                       {invitation.expired ? (
                         <Badge variant="destructive">Vencido</Badge>
                       ) : (

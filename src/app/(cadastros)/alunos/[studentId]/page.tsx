@@ -1,0 +1,73 @@
+import type { Metadata } from "next";
+import { addGuardian, removeGuardian, updateStudent } from "@/app/actions/registrations";
+import { ConfirmButton } from "@/components/confirm-button";
+import { ItemList } from "@/components/item-list";
+import { RecordForm } from "@/components/record-form";
+import { requireActor } from "@/lib/session";
+import { RELATIONSHIPS } from "@/modules/enrollment/schemas";
+import { getStudent } from "@/modules/enrollment/service";
+import { studentFields } from "../student-fields";
+
+export const metadata: Metadata = { title: "Aluno" };
+
+export default async function Page({ params }: PageProps<"/alunos/[studentId]">) {
+  const actor = await requireActor(["NETWORK_ADMIN", "SCHOOL_MANAGEMENT", "SECRETARY"]);
+  const { studentId } = await params;
+  const student = await getStudent(actor, studentId);
+
+  return (
+    <>
+      <h1 className="text-xl font-semibold">{student.name}</h1>
+      <h2 className="font-semibold">Responsáveis</h2>
+      <ItemList
+        items={student.guardians.map(({ guardian, relationship }) => ({
+          id: guardian.id,
+          title: guardian.name,
+          detail: [RELATIONSHIPS[relationship], guardian.phone, guardian.email]
+            .filter(Boolean)
+            .join(" · "),
+          action: (
+            <ConfirmButton
+              action={removeGuardian.bind(null, student.id, guardian.id)}
+              label="Remover"
+              title="Remover responsável?"
+              description="A pessoa deixa de estar ligada a este aluno."
+            />
+          ),
+        }))}
+        empty={["Nenhum responsável", "Inclua pelo menos um responsável."]}
+      />
+      <RecordForm
+        title="Incluir responsável"
+        submitLabel="Incluir responsável"
+        action={addGuardian.bind(null, student.id)}
+        resetOnSuccess
+        fields={[
+          { name: "name", label: "Nome completo" },
+          {
+            name: "relationship",
+            label: "Parentesco",
+            type: "select",
+            options: Object.entries(RELATIONSHIPS).map(([value, label]) => ({ value, label })),
+          },
+          { name: "cpf", label: "CPF (opcional)" },
+          { name: "phone", label: "Telefone (opcional)", type: "tel" },
+          { name: "email", label: "E-mail (opcional)", type: "email" },
+        ]}
+      />
+      <RecordForm
+        title="Dados do aluno"
+        submitLabel="Salvar"
+        action={updateStudent.bind(null, student.id)}
+        fields={await studentFields(actor)}
+        defaultValues={{
+          schoolId: student.schoolId,
+          name: student.name,
+          birthDate: student.birthDate.toISOString().slice(0, 10),
+          cpf: student.cpf ?? "",
+          code: student.code ?? "",
+        }}
+      />
+    </>
+  );
+}

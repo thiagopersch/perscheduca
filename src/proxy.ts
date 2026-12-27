@@ -12,6 +12,7 @@ export const config = {
     "/inicio",
     "/selecionar-rede",
     "/gestao/:path*",
+    "/alunos/:path*",
     "/secretaria/:path*",
     "/professor/:path*",
     "/familia/:path*",

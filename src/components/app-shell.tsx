@@ -35,7 +35,10 @@ export async function AppShell({ nav, children }: { nav: NavItem[]; children: Re
             <SignOutButton />
           </div>
         </div>
-        <nav aria-label="Principal" className="mx-auto flex w-full max-w-4xl gap-1 px-4 pb-2">
+        <nav
+          aria-label="Principal"
+          className="mx-auto flex w-full max-w-4xl flex-wrap gap-1 px-4 pb-2"
+        >
           {nav.map((item) => (
             <Button key={item.href} asChild variant="ghost">
               <Link href={item.href}>{item.label}</Link>

@@ -1,8 +1,10 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { recordAction } from "@/lib/audit";
 import { authorize, authorizeSchool, schoolScope, type Actor } from "@/lib/authorization";
 import { DomainError } from "@/lib/errors";
 import { withTenant, type TenantTransaction } from "@/lib/tenant";
+import { readRows, studentKeys, validateRows, type LineError, type ParsedRow } from "./import";
 import { guardianSchema, studentSchema } from "./schemas";
 
 export const PAGE_SIZE = 25;
@@ -97,4 +99,106 @@ export async function removeGuardian(actor: Actor, studentId: string, guardianId
     await tx.studentGuardian.deleteMany({ where: { studentId, guardianId } });
     await recordAction(tx, actor, "guardian.unlinked", "Student", studentId, { guardianId });
   });
+}
+
+export type ImportFile = { name: string; content: Buffer };
+
+async function checkImport(
+  tx: TenantTransaction,
+  schoolId: string,
+  rows: ParsedRow[],
+): Promise<LineError[]> {
+  /* CPF e código são únicos na rede; nome e nascimento, comparados na escola. */
+  const cpfs = rows.flatMap((row) => row.student.cpf ?? []);
+  const codes = rows.flatMap((row) => row.student.code ?? []);
+  const existing = await tx.student.findMany({
+    where: { OR: [{ schoolId }, { cpf: { in: cpfs } }, { code: { in: codes } }] },
+    select: { name: true, birthDate: true, cpf: true, code: true },
+  });
+  const taken = new Set(existing.flatMap((item) => studentKeys(item).map((key) => key.value)));
+  return rows.flatMap((row) =>
+    studentKeys(row.student)
+      .filter((key) => taken.has(key.value))
+      .map((key) => ({ line: row.line, message: `${key.label}: já existe um aluno cadastrado.` })),
+  );
+}
+
+async function insertRows(
+  tx: TenantTransaction,
+  tenantId: string,
+  schoolId: string,
+  rows: ParsedRow[],
+) {
+  const cpfs = rows.flatMap((row) => row.guardian?.cpf ?? []);
+  const known = await tx.guardian.findMany({
+    where: { cpf: { in: cpfs } },
+    select: { id: true, cpf: true },
+  });
+  const guardianByCpf = new Map(known.map((guardian) => [guardian.cpf, guardian.id]));
+
+  const students = [];
+  const guardians = [];
+  const links = [];
+  for (const row of rows) {
+    const studentId = randomUUID();
+    students.push({ ...row.student, id: studentId, tenantId, schoolId });
+    if (!row.guardian) continue;
+    const { relationship, ...data } = row.guardian;
+    let guardianId = data.cpf ? guardianByCpf.get(data.cpf) : undefined;
+    if (!guardianId) {
+      guardianId = randomUUID();
+      guardians.push({ ...data, id: guardianId, tenantId });
+      if (data.cpf) guardianByCpf.set(data.cpf, guardianId);
+    }
+    links.push({ tenantId, studentId, guardianId, relationship });
+  }
+  await tx.student.createMany({ data: students });
+  await tx.guardian.createMany({ data: guardians });
+  await tx.studentGuardian.createMany({ data: links });
+}
+
+/*
+ * Sem `confirm`, só confere e devolve a pré-visualização. Com `confirm`, grava
+ * tudo em uma transação, e somente se nenhuma linha tiver erro.
+ */
+export async function importStudents(
+  actor: Actor,
+  schoolId: string,
+  file: ImportFile,
+  { confirm }: { confirm: boolean },
+) {
+  authorizeSchool(actor, "enrollment.manage", schoolId);
+  const rows = await readRows(file.content, file.name);
+  const { parsed, errors } = validateRows(rows, schoolId);
+
+  return withTenant(
+    actor.tenantId,
+    async (tx) => {
+      if (!(await tx.school.findUnique({ where: { id: schoolId } }))) {
+        throw new DomainError("not_found", "Escola não encontrada.");
+      }
+      const allErrors = [...errors, ...(await checkImport(tx, schoolId, parsed))].sort(
+        (a, b) => a.line - b.line,
+      );
+      const imported = confirm && allErrors.length === 0;
+      if (imported) {
+        await insertRows(tx, actor.tenantId, schoolId, parsed);
+        await recordAction(tx, actor, "students.imported", "School", schoolId, {
+          count: parsed.length,
+        });
+      }
+      return {
+        imported,
+        total: rows.length,
+        errorCount: allErrors.length,
+        errors: allErrors.slice(0, 100),
+        sample: parsed.slice(0, 10).map((row) => ({
+          line: row.line,
+          name: row.student.name,
+          guardian: row.guardian?.name ?? "",
+        })),
+      };
+    },
+    { timeout: 60_000 },
+  );
 }

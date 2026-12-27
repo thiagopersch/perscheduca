@@ -1,6 +1,6 @@
 /*
- * Usuários de demonstração, um por perfil. Só para desenvolvimento local.
- * A escola de demonstração completa faz parte da Fase 1.
+ * Escola de demonstração e um usuário por perfil. Só para desenvolvimento local.
+ * Pode rodar mais de uma vez.
  */
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -17,6 +17,131 @@ const USERS: { email: string; name: string; role: Role }[] = [
   { email: "professor@demo.test", name: "Professor Demo", role: "TEACHER" },
   { email: "familia@demo.test", name: "Família Demo", role: "FAMILY" },
 ];
+
+const day = (value: string) => new Date(`${value}T00:00:00Z`);
+
+const TERMS = [
+  ["2027-02-01", "2027-04-23"],
+  ["2027-04-26", "2027-07-09"],
+  ["2027-07-26", "2027-10-08"],
+  ["2027-10-11", "2027-12-21"],
+] as const;
+
+const HOLIDAYS = [
+  ["2027-04-21", "Tiradentes"],
+  ["2027-09-07", "Independência do Brasil"],
+  ["2027-10-12", "Nossa Senhora Aparecida"],
+  ["2027-11-02", "Finados"],
+  ["2027-11-15", "Proclamação da República"],
+] as const;
+
+const SUBJECTS = ["Língua Portuguesa", "Matemática", "Ciências", "História", "Geografia"];
+const GRADES = ["1º ano", "2º ano", "3º ano", "4º ano", "5º ano"];
+const STUDENTS = ["Alice", "Bernardo", "Cecília", "Davi", "Helena"];
+
+async function seedSchool(db: PrismaClient, tenantId: string) {
+  const name = "Escola Municipal Demonstração";
+  const school =
+    (await db.school.findFirst({ where: { tenantId, name } })) ??
+    (await db.school.create({ data: { tenantId, name } }));
+
+  const staff = await db.membership.findMany({
+    where: { tenantId, role: { in: ["SCHOOL_MANAGEMENT", "SECRETARY"] } },
+  });
+  await db.membershipSchool.createMany({
+    data: staff.map((member) => ({ tenantId, membershipId: member.id, schoolId: school.id })),
+    skipDuplicates: true,
+  });
+
+  const year =
+    (await db.academicYear.findFirst({ where: { schoolId: school.id, year: 2027 } })) ??
+    (await db.academicYear.create({
+      data: { tenantId, schoolId: school.id, year: 2027, termScheme: "BIMESTER" },
+    }));
+  await db.term.createMany({
+    data: TERMS.map(([startsOn, endsOn], index) => ({
+      tenantId,
+      academicYearId: year.id,
+      number: index + 1,
+      startsOn: day(startsOn),
+      endsOn: day(endsOn),
+    })),
+    skipDuplicates: true,
+  });
+  await db.calendarDay.createMany({
+    data: HOLIDAYS.map(([date, description]) => ({
+      tenantId,
+      academicYearId: year.id,
+      date: day(date),
+      kind: "HOLIDAY" as const,
+      description,
+    })),
+    skipDuplicates: true,
+  });
+
+  await db.course.createMany({
+    data: [{ tenantId, name: "Ensino Fundamental" }],
+    skipDuplicates: true,
+  });
+  const course = await db.course.findFirstOrThrow({
+    where: { tenantId, name: "Ensino Fundamental" },
+  });
+  await db.gradeLevel.createMany({
+    data: GRADES.map((grade, index) => ({
+      tenantId,
+      courseId: course.id,
+      name: grade,
+      position: index + 1,
+    })),
+    skipDuplicates: true,
+  });
+  await db.subject.createMany({
+    data: SUBJECTS.map((subject) => ({ tenantId, name: subject })),
+    skipDuplicates: true,
+  });
+  const grades = await db.gradeLevel.findMany({ where: { courseId: course.id } });
+  const subjects = await db.subject.findMany({ where: { tenantId, name: { in: SUBJECTS } } });
+  await db.curriculum.createMany({
+    data: grades.flatMap((grade) =>
+      subjects.map((subject) => ({
+        tenantId,
+        academicYearId: year.id,
+        gradeLevelId: grade.id,
+        subjectId: subject.id,
+        annualHours: 160,
+      })),
+    ),
+    skipDuplicates: true,
+  });
+
+  const email = "docente@demo.test";
+  const teacher =
+    (await db.teacher.findFirst({ where: { tenantId, email } })) ??
+    (await db.teacher.create({ data: { tenantId, email, name: "Docente Demonstração" } }));
+  await db.teacherSchool.createMany({
+    data: [{ tenantId, teacherId: teacher.id, schoolId: school.id }],
+    skipDuplicates: true,
+  });
+  await db.teacherSubject.createMany({
+    data: subjects.slice(0, 2).map((subject) => ({
+      tenantId,
+      teacherId: teacher.id,
+      subjectId: subject.id,
+    })),
+    skipDuplicates: true,
+  });
+
+  await db.student.createMany({
+    data: STUDENTS.map((first, index) => ({
+      tenantId,
+      schoolId: school.id,
+      name: `${first} Demonstração`,
+      birthDate: day(`201${index + 4}-03-15`),
+      code: `DEMO${index + 1}`,
+    })),
+    skipDuplicates: true,
+  });
+}
 
 async function main() {
   const url = new URL(process.env.MIGRATION_DATABASE_URL ?? "");
@@ -58,6 +183,7 @@ async function main() {
       update: {},
     });
   }
+  await seedSchool(db, tenant.id);
   await db.$disconnect();
   console.log("Dados de demonstração prontos.");
 }
