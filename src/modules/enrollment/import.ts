@@ -164,7 +164,7 @@ export function validateRows(rows: { line: number; values: RawRow }[], schoolId:
     if (repeated) continue;
     parsed.push({
       line,
-      student: { name, birthDate, cpf, code },
+      student: { name, birthDate, cpf, code, email: null },
       guardian: guardian?.data ?? null,
     });
   }

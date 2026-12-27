@@ -5,7 +5,13 @@ import { createActor, createSchoolRecord } from "../../../test/actors";
 import { admin, createTenant } from "../../../test/database";
 import { assignTeacher, createClassGroup, saveCurriculumItem } from "../academic/service";
 import { getRoll, saveRoll } from "../attendance/service";
-import { closeEnrollment, createStudent, enrollStudents } from "../enrollment/service";
+import { addGuardian, closeEnrollment, createStudent, enrollStudents } from "../enrollment/service";
+import {
+  confirmRead,
+  getFamilyStudent,
+  listMyAnnouncements,
+  listMyStudents,
+} from "../family/service";
 import { createAcademicYear, saveTerms } from "../school/service";
 import {
   closePeriod,
@@ -286,5 +292,46 @@ describe("diário, horários e ocorrências", () => {
     await addOccurrence(teacher, studentId, input);
     await expect(addOccurrence(otherTeacher, studentId, input)).rejects.toThrow("turmas");
     expect((await listOccurrences(adminA, studentId)).items).toHaveLength(1);
+  });
+});
+
+describe("portal da família", () => {
+  it("mostra só os próprios alunos", async () => {
+    const family = await createActor(adminA.tenantId, "FAMILY");
+    const { email } = await admin.user.findUniqueOrThrow({ where: { id: family.userId } });
+    const [mine, other] = await Promise.all(
+      enrollments.map((id) => admin.enrollment.findUniqueOrThrow({ where: { id } })),
+    );
+    await addGuardian(adminA, mine!.studentId, {
+      name: "Responsável",
+      relationship: "MOTHER",
+      email,
+    });
+    expect((await listMyStudents(family)).map((item) => item.id)).toEqual([mine!.studentId]);
+    await expect(getFamilyStudent(family, other!.studentId)).rejects.toThrow("não encontrado");
+    await expect(issueDocument(family, "report-card", other!.id)).rejects.toThrow("não encontrado");
+    await expect(issueDocument(family, "declaration", mine!.id)).rejects.toThrow("perfil");
+    expect((await issueDocument(family, "report-card", mine!.id)).content.length).toBeGreaterThan(
+      0,
+    );
+
+    const group = await admin.classGroup.findUniqueOrThrow({
+      where: { id: classId },
+      include: { academicYear: true },
+    });
+    const announcement = await admin.announcement.create({
+      data: {
+        tenantId: adminA.tenantId,
+        schoolId: group.academicYear.schoolId,
+        title: "Reunião",
+        body: "Sexta às 18h.",
+        authorUserId: adminA.userId,
+      },
+    });
+    await confirmRead(family, announcement.id);
+    expect((await listMyAnnouncements(family)).map((item) => item.read)).toEqual([true]);
+    const stranger = await createActor(adminA.tenantId, "FAMILY");
+    expect(await listMyAnnouncements(stranger)).toEqual([]);
+    await expect(confirmRead(stranger, announcement.id)).rejects.toThrow("não encontrado");
   });
 });

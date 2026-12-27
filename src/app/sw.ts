@@ -34,3 +34,17 @@ const serwist = new Serwist({
 });
 
 serwist.addEventListeners();
+
+/* Avisos de comunicado: título genérico, sem dados de aluno. */
+self.addEventListener("push", (event) => {
+  const data = event.data?.json() as { title: string; url: string } | undefined;
+  if (!data) return;
+  event.waitUntil(
+    self.registration.showNotification(data.title, { icon: "/icon.svg", data: data.url }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow(String(event.notification.data)));
+});

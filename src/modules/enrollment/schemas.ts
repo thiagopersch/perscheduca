@@ -22,6 +22,8 @@ export const studentSchema = z.object({
   birthDate,
   cpf: optionalCpf,
   code: optionalText,
+  /* Dá ao próprio aluno o acesso ao portal. */
+  email: optionalEmail,
 });
 
 export const guardianSchema = z.object({

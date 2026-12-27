@@ -156,12 +156,25 @@ Plano completo em [`PLANO_EXECUCAO.md`](PLANO_EXECUCAO.md).
 
 Decisão: o diário fica atrasado 3 dias letivos depois da aula prevista na grade, se não houver conteúdo registrado.
 
-## Fase 6: família e comunicação
+## Fase 6: família e comunicação (parcial: falta o WhatsApp)
 
-- [ ] Portal do responsável e do aluno
-- [ ] Comunicados com confirmação de leitura
-- [ ] Notificações por web push, e-mail e WhatsApp
-- [ ] Rematrícula online
+- [x] Portal do responsável e do aluno: boletim, frequência, recados e boletim em PDF
+- [x] Comunicados com confirmação de leitura
+- [x] Avisos por e-mail e por push (push só com as chaves `VAPID_*` configuradas)
+- [ ] WhatsApp pela API oficial: precisa de conta comercial aprovada e modelos de mensagem
+- [x] Rematrícula online: o responsável pede, a secretaria aprova escolhendo a turma
+- [x] Teste: a família vê só os próprios alunos
+
+### Decisões
+
+- O acesso é pelo e-mail: o do responsável ou o do aluno precisa ser o mesmo do convite.
+- Rematrícula é pedida só por responsável, nunca pelo aluno.
+- Comunicados são publicados pela administração da rede e pela direção. A secretaria não publica.
+- E-mail e push não levam o texto do comunicado nem dados de aluno.
+
+### Não verificado
+
+- O envio de push em um aparelho real.
 
 ## Fase 7: financeiro (privada)
 

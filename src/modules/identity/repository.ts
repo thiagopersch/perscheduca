@@ -38,6 +38,14 @@ export async function findInvitationTenant(tokenHash: string): Promise<string | 
   return rows[0]?.tenant_id ?? null;
 }
 
+export async function findUserIds(emails: string[]) {
+  const users = await getDb().user.findMany({
+    where: { email: { in: emails } },
+    select: { id: true },
+  });
+  return users.map((user) => user.id);
+}
+
 export async function findUserEmail(userId: string) {
   const user = await getDb().user.findUnique({ where: { id: userId }, select: { email: true } });
   return user?.email ?? null;

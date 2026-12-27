@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { createClassGroup } from "@/app/actions/registrations";
 import { ItemList } from "@/components/item-list";
 import { RecordForm } from "@/components/record-form";
@@ -20,6 +21,9 @@ export default async function Page() {
   return (
     <>
       <h1 className="text-xl font-semibold">Turmas</h1>
+      <Link className="inline-flex min-h-11 items-center underline" href="/turmas/rematriculas">
+        Pedidos de rematrícula
+      </Link>
       <ItemList
         items={groups.map((group) => ({
           id: group.id,

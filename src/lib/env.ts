@@ -6,6 +6,10 @@ const schema = z.object({
   BETTER_AUTH_URL: z.url(),
   SMTP_URL: z.url(),
   MAIL_FROM: z.string().min(1),
+  /* Sem as chaves VAPID, o aviso por push fica desligado. */
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
   /* Só a geração de documentos em lote usa o armazenamento. */
   S3_ENDPOINT: z.url().optional(),
   S3_ACCESS_KEY_ID: z.string().optional(),

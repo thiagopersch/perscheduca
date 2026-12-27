@@ -106,6 +106,7 @@ export default async function Page({ params }: PageProps<"/alunos/[studentId]">)
           birthDate: student.birthDate.toISOString().slice(0, 10),
           cpf: student.cpf ?? "",
           code: student.code ?? "",
+          email: student.email ?? "",
         }}
       />
     </>

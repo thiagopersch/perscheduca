@@ -13,6 +13,9 @@ export function navFor(role: Role) {
       { href: "/gestao/professores", label: "Professores" },
     );
   }
+  if (can(role, "announcement.write")) {
+    nav.push({ href: "/gestao/comunicados", label: "Comunicados" });
+  }
   if (can(role, "invitations.manage")) nav.push({ href: "/gestao/convites", label: "Convites" });
   return nav;
 }

@@ -16,6 +16,8 @@ describe("matriz de permissões (seção 5 do plano)", () => {
     ["gradebook.correct", ["SCHOOL_MANAGEMENT"]],
     ["period.close", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT"]],
     ["occurrence.write", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT", "TEACHER"]],
+    ["announcement.write", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT"]],
+    ["family.portal", ["FAMILY"]],
     ["reportCard.read", Object.values(Role)],
     ["invitations.manage", ["NETWORK_ADMIN"]],
   ])("%s", (permission, roles) => {
@@ -23,7 +25,7 @@ describe("matriz de permissões (seção 5 do plano)", () => {
   });
 
   it("cobre todas as permissões declaradas", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(10);
+    expect(Object.keys(PERMISSIONS)).toHaveLength(12);
   });
 
   it("limita professor e família ao que é deles", () => {

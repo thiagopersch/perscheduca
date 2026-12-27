@@ -9,6 +9,7 @@ import { withTenant } from "@/lib/tenant";
 import { requireClassGroup } from "@/modules/academic/service";
 import { buildReportCard, getReportCard, type ReportCard } from "@/modules/assessment/service";
 import { getStudentRecord } from "@/modules/enrollment/service";
+import { getFamilyReportCard } from "@/modules/family/service";
 import { renderDeclaration, renderReportCards, renderTranscript } from "./pdf";
 
 export const BATCH_QUEUE = "report-card-batch";
@@ -17,9 +18,17 @@ export const documentKind = z.enum(["report-card", "declaration", "transcript"])
 
 /* Boletim e declaração usam o id da matrícula; o histórico, o do aluno. */
 export async function issueDocument(actor: Actor, kind: unknown, id: unknown) {
-  authorize(actor, "enrollment.manage");
   const type = documentKind.parse(kind);
   const target = z.uuid().parse(id);
+  if (actor.role === "FAMILY" && type === "report-card") {
+    const card = await getFamilyReportCard(actor, target);
+    const content = await renderReportCards([card]);
+    await withTenant(actor.tenantId, (tx) =>
+      recordAction(tx, actor, "document.issued", "Enrollment", target, { type }),
+    );
+    return { filename: "boletim.pdf", content };
+  }
+  authorize(actor, "enrollment.manage");
   let file: { filename: string; content: Buffer };
   if (type === "transcript") {
     /* Só as matrículas que o perfil pode ver. */

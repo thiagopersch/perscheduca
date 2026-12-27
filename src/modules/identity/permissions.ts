@@ -24,6 +24,9 @@ export const PERMISSIONS = {
   },
   /* Professor registra para os seus alunos; a direção, para os das escolas dela. */
   "occurrence.write": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all", TEACHER: "own" },
+  "announcement.write": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all" },
+  /* Portal do responsável e do aluno. */
+  "family.portal": { FAMILY: "own" },
   /* Não está na matriz: mais restrito até a regra ser confirmada. */
   "invitations.manage": { NETWORK_ADMIN: "all" },
 } as const satisfies Record<string, Partial<Record<Role, Scope>>>;

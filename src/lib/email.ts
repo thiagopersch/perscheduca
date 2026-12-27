@@ -40,3 +40,11 @@ export function sendPasswordResetEmail(data: { to: string; url: string }) {
     ].join("\n"),
   );
 }
+
+export function sendAnnouncementEmail(data: { to: string; schoolName: string; url: string }) {
+  return send(
+    data.to,
+    `Novo comunicado de ${data.schoolName}`,
+    [`${data.schoolName} publicou um comunicado.`, "", `Leia em: ${data.url}`].join("\n"),
+  );
+}

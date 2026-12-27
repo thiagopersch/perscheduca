@@ -303,3 +303,8 @@ export async function acceptInvitation(
 export async function getUserEmail(userId: string): Promise<string | null> {
   return repository.findUserEmail(userId);
 }
+
+/* Para avisar quem tem acesso entre os e-mails do cadastro. */
+export async function findUserIdsByEmails(emails: string[]): Promise<string[]> {
+  return repository.findUserIds(emails);
+}

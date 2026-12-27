@@ -370,6 +370,7 @@ model Student {
   guardians StudentGuardian[]
 
   enrollments   Enrollment[]
+  email         String?
   nis           String?
   occurrences   Occurrence[]
   reenrollments ReenrollmentRequest[]
