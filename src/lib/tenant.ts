@@ -12,10 +12,12 @@ export type TenantTransaction = Prisma.TransactionClient;
 export async function withTenant<T>(
   tenantId: string,
   fn: (tx: TenantTransaction) => Promise<T>,
+  /* Só para operações em lote, como a importação. */
+  options?: { timeout: number },
 ): Promise<T> {
   const id = z.uuid().parse(tenantId);
   return getDb().$transaction(async (tx) => {
     await tx.$executeRaw`select set_config('app.tenant_id', ${id}, true)`;
     return fn(tx);
-  });
+  }, options);
 }

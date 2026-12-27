@@ -27,6 +27,12 @@ model Tenant {
   memberships Membership[]
   invitations Invitation[]
   auditLogs   AuditLog[]
+  schools     School[]
+  courses     Course[]
+  subjects    Subject[]
+  students    Student[]
+  guardians   Guardian[]
+  teachers    Teacher[]
 
   @@map("tenants")
 }
@@ -109,7 +115,10 @@ model Membership {
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  schools MembershipSchool[]
+
   @@unique([userId, tenantId, role])
+  @@unique([tenantId, id])
   @@index([tenantId])
   @@map("memberships")
 }
@@ -129,6 +138,9 @@ model Invitation {
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
+  schools InvitationSchool[]
+
+  @@unique([tenantId, id])
   @@index([tenantId, createdAt])
   @@map("invitations")
 }
@@ -148,4 +160,272 @@ model AuditLog {
 
   @@index([tenantId, createdAt])
   @@map("audit_logs")
+}
+
+/**
+ * Fase 1. As relações entre tabelas de escola incluem tenant_id: a chave
+ * estrangeira não passa pelo RLS, então é ela que impede apontar para outra rede.
+ */
+
+model School {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  inepCode  String?  @map("inep_code")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  memberships MembershipSchool[]
+  invitations InvitationSchool[]
+  years       AcademicYear[]
+  students    Student[]
+  teachers    TeacherSchool[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("schools")
+}
+
+model MembershipSchool {
+  tenantId     String @map("tenant_id") @db.Uuid
+  membershipId String @map("membership_id") @db.Uuid
+  schoolId     String @map("school_id") @db.Uuid
+
+  membership Membership @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
+  school     School     @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([membershipId, schoolId])
+  @@map("membership_schools")
+}
+
+model InvitationSchool {
+  tenantId     String @map("tenant_id") @db.Uuid
+  invitationId String @map("invitation_id") @db.Uuid
+  schoolId     String @map("school_id") @db.Uuid
+
+  invitation Invitation @relation(fields: [tenantId, invitationId], references: [tenantId, id], onDelete: Cascade)
+  school     School     @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([invitationId, schoolId])
+  @@map("invitation_schools")
+}
+
+enum TermScheme {
+  BIMESTER
+  TRIMESTER
+
+  @@map("term_scheme")
+}
+
+enum CalendarDayKind {
+  HOLIDAY
+  RECESS
+  EXTRA_SCHOOL_DAY
+
+  @@map("calendar_day_kind")
+}
+
+model AcademicYear {
+  id         String     @id @default(uuid()) @db.Uuid
+  tenantId   String     @map("tenant_id") @db.Uuid
+  schoolId   String     @map("school_id") @db.Uuid
+  year       Int
+  termScheme TermScheme @map("term_scheme")
+
+  school     School        @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Restrict)
+  terms      Term[]
+  days       CalendarDay[]
+  curriculum Curriculum[]
+
+  @@unique([tenantId, id])
+  @@unique([schoolId, year])
+  @@map("academic_years")
+}
+
+model Term {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  number         Int
+  startsOn       DateTime @map("starts_on") @db.Date
+  endsOn         DateTime @map("ends_on") @db.Date
+
+  academicYear AcademicYear @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([academicYearId, number])
+  @@map("terms")
+}
+
+/// Exceções ao calendário: por padrão, dia útil dentro de um período é letivo.
+model CalendarDay {
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  academicYearId String          @map("academic_year_id") @db.Uuid
+  date           DateTime        @db.Date
+  kind           CalendarDayKind
+  description    String
+
+  academicYear AcademicYear @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([academicYearId, date])
+  @@map("calendar_days")
+}
+
+model Course {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name     String
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  gradeLevels GradeLevel[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("courses")
+}
+
+model GradeLevel {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  courseId String @map("course_id") @db.Uuid
+  name     String
+  position Int
+
+  course     Course       @relation(fields: [tenantId, courseId], references: [tenantId, id], onDelete: Restrict)
+  curriculum Curriculum[]
+
+  @@unique([tenantId, id])
+  @@unique([courseId, name])
+  @@map("grade_levels")
+}
+
+model Subject {
+  id       String @id @default(uuid()) @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  name     String
+
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  curriculum Curriculum[]
+  teachers   TeacherSubject[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, name])
+  @@map("subjects")
+}
+
+/// Matriz curricular: disciplina de uma série, em um ano letivo de uma escola.
+model Curriculum {
+  id             String @id @default(uuid()) @db.Uuid
+  tenantId       String @map("tenant_id") @db.Uuid
+  academicYearId String @map("academic_year_id") @db.Uuid
+  gradeLevelId   String @map("grade_level_id") @db.Uuid
+  subjectId      String @map("subject_id") @db.Uuid
+  annualHours    Int    @map("annual_hours")
+
+  academicYear AcademicYear @relation(fields: [tenantId, academicYearId], references: [tenantId, id], onDelete: Cascade)
+  gradeLevel   GradeLevel   @relation(fields: [tenantId, gradeLevelId], references: [tenantId, id], onDelete: Restrict)
+  subject      Subject      @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([academicYearId, gradeLevelId, subjectId])
+  @@map("curriculum")
+}
+
+model Student {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  schoolId  String   @map("school_id") @db.Uuid
+  name      String
+  birthDate DateTime @map("birth_date") @db.Date
+  cpf       String?
+  code      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant    Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  school    School            @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Restrict)
+  guardians StudentGuardian[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, cpf])
+  @@unique([tenantId, code])
+  @@index([tenantId, schoolId, name])
+  @@map("students")
+}
+
+enum Relationship {
+  MOTHER
+  FATHER
+  GRANDPARENT
+  LEGAL_GUARDIAN
+  OTHER
+
+  @@map("relationship")
+}
+
+model Guardian {
+  id       String  @id @default(uuid()) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  name     String
+  cpf      String?
+  phone    String?
+  email    String?
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  students StudentGuardian[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, cpf])
+  @@map("guardians")
+}
+
+model StudentGuardian {
+  tenantId     String       @map("tenant_id") @db.Uuid
+  studentId    String       @map("student_id") @db.Uuid
+  guardianId   String       @map("guardian_id") @db.Uuid
+  relationship Relationship
+
+  student  Student  @relation(fields: [tenantId, studentId], references: [tenantId, id], onDelete: Cascade)
+  guardian Guardian @relation(fields: [tenantId, guardianId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([studentId, guardianId])
+  @@map("student_guardians")
+}
+
+model Teacher {
+  id       String  @id @default(uuid()) @db.Uuid
+  tenantId String  @map("tenant_id") @db.Uuid
+  name     String
+  email    String?
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  schools  TeacherSchool[]
+  subjects TeacherSubject[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, email])
+  @@map("teachers")
+}
+
+model TeacherSchool {
+  tenantId  String @map("tenant_id") @db.Uuid
+  teacherId String @map("teacher_id") @db.Uuid
+  schoolId  String @map("school_id") @db.Uuid
+
+  teacher Teacher @relation(fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Cascade)
+  school  School  @relation(fields: [tenantId, schoolId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([teacherId, schoolId])
+  @@map("teacher_schools")
+}
+
+model TeacherSubject {
+  tenantId  String @map("tenant_id") @db.Uuid
+  teacherId String @map("teacher_id") @db.Uuid
+  subjectId String @map("subject_id") @db.Uuid
+
+  teacher Teacher @relation(fields: [tenantId, teacherId], references: [tenantId, id], onDelete: Cascade)
+  subject Subject @relation(fields: [tenantId, subjectId], references: [tenantId, id], onDelete: Cascade)
+
+  @@id([teacherId, subjectId])
+  @@map("teacher_subjects")
 }

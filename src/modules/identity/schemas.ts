@@ -24,10 +24,16 @@ export const resetSchema = z
     message: "As senhas não conferem.",
   });
 
-export const inviteSchema = z.object({
-  email,
-  role: z.enum(Role, "Escolha um perfil."),
-});
+export const inviteSchema = z
+  .object({
+    email,
+    role: z.enum(Role, "Escolha um perfil."),
+    schoolIds: z.array(z.uuid()).default([]),
+  })
+  .refine(
+    (data) => !["SCHOOL_MANAGEMENT", "SECRETARY"].includes(data.role) || data.schoolIds.length > 0,
+    { path: ["schoolIds"], message: "Escolha pelo menos uma escola." },
+  );
 
 export const invitationIdSchema = z.object({ id: z.uuid() });
 

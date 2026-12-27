@@ -5,6 +5,8 @@ export type Scope = "all" | "own";
 
 export const PERMISSIONS = {
   /* Matriz da seção 5 do plano. */
+  /* Só o admin cria escolas: a direção atua apenas nas suas. */
+  "school.create": { NETWORK_ADMIN: "all" },
   "school.configure": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all" },
   "enrollment.manage": { NETWORK_ADMIN: "all", SCHOOL_MANAGEMENT: "all", SECRETARY: "all" },
   "gradebook.write": { TEACHER: "own" },

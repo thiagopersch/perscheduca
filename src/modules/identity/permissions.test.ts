@@ -8,6 +8,7 @@ function allowed(permission: Permission) {
 
 describe("matriz de permissões (seção 5 do plano)", () => {
   it.each<[Permission, Role[]]>([
+    ["school.create", ["NETWORK_ADMIN"]],
     ["school.configure", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT"]],
     ["enrollment.manage", ["NETWORK_ADMIN", "SCHOOL_MANAGEMENT", "SECRETARY"]],
     ["gradebook.write", ["TEACHER"]],
@@ -19,7 +20,7 @@ describe("matriz de permissões (seção 5 do plano)", () => {
   });
 
   it("cobre todas as permissões declaradas", () => {
-    expect(Object.keys(PERMISSIONS)).toHaveLength(6);
+    expect(Object.keys(PERMISSIONS)).toHaveLength(7);
   });
 
   it("limita professor e família ao que é deles", () => {

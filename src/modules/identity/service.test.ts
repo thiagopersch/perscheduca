@@ -26,6 +26,7 @@ async function createActor(role: Actor["role"] = "NETWORK_ADMIN"): Promise<Actor
   const tenant = await createTenant();
   const { user, membership } = await createUser(tenant.id, role);
   return {
+    schoolIds: role === "NETWORK_ADMIN" ? "all" : [],
     userId: user.id,
     membershipId: membership.id,
     tenantId: tenant.id,
@@ -62,7 +63,14 @@ afterAll(async () => {
 describe("convite", () => {
   it("cria conta e vínculo, registra auditoria e só vale uma vez", async () => {
     const email = newEmail();
-    await createInvitation(actorA, { email: email.toUpperCase(), role: "SECRETARY" });
+    const school = await admin.school.create({
+      data: { tenantId: actorA.tenantId, name: randomUUID() },
+    });
+    await createInvitation(actorA, {
+      email: email.toUpperCase(),
+      role: "SECRETARY",
+      schoolIds: [school.id],
+    });
     const token = lastToken();
 
     const result = await acceptInvitation(token, { name: "Nova Pessoa", password: PASSWORD }, null);
@@ -134,11 +142,36 @@ describe("convite", () => {
   });
 
   it("não convida quem já tem o perfil na rede", async () => {
-    const member = await createUser(actorA.tenantId, "SECRETARY");
+    const member = await createUser(actorA.tenantId, "TEACHER");
 
     await expect(
-      createInvitation(actorA, { email: member.user.email, role: "SECRETARY" }),
+      createInvitation(actorA, { email: member.user.email, role: "TEACHER" }),
     ).rejects.toMatchObject({ code: "already_member" });
+  });
+
+  it("exige escola para direção e secretaria e não aceita escola de outra rede", async () => {
+    const other = await admin.school.create({
+      data: { tenantId: actorB.tenantId, name: randomUUID() },
+    });
+
+    await expect(
+      createInvitation(actorA, { email: newEmail(), role: "SECRETARY" }),
+    ).rejects.toThrow();
+    await expect(
+      createInvitation(actorA, { email: newEmail(), role: "SECRETARY", schoolIds: [other.id] }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it("vincula as escolas do convite a quem aceita", async () => {
+    const school = await admin.school.create({
+      data: { tenantId: actorA.tenantId, name: randomUUID() },
+    });
+    const email = newEmail();
+    await createInvitation(actorA, { email, role: "SCHOOL_MANAGEMENT", schoolIds: [school.id] });
+    await acceptInvitation(lastToken(), { name: "Direção", password: PASSWORD }, null);
+    const user = await admin.user.findUniqueOrThrow({ where: { email } });
+
+    expect((await resolveAccess(user.id, null)).actor?.schoolIds).toEqual([school.id]);
   });
 
   it("valida a entrada no servidor", async () => {
